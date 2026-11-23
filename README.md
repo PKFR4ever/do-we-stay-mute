@@ -16,4 +16,6 @@ ctest --test-dir build -C Debug --output-on-failure
 
 The `dwsm_core` library is portable C++ and does not depend on Qt or hardware libraries. Hardware protocol commands, preset writes, and automated reamping remain unavailable until verified on the actual device and firmware.
 
+On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
+
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
