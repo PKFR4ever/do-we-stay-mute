@@ -8,6 +8,8 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Ampero One Windows endpoint identity | verified for connected PC | Connected/disconnected inventory delta and present PnP entries show `USB\VID_84EF&PID_001F` with status `OK`. This identifies the device, not its MIDI protocol. |
 | WinMM MIDI port open/close | verified for connected PC | `device_probe --check-open-ampero` opened and closed the uniquely named input and output without starting receive or sending data. |
 | Passive WinMM MIDI input capture | verified for connected PC | `midi_capture --seconds 5` opened and started the Ampero input while Editor 1.3.0 was running, then stopped and closed it cleanly. The idle interval produced zero events. |
+| USB audio input capture via WinMM | verified for connected PC | `audio_capture --seconds 2` recorded a valid stereo PCM16 WAV from the uniquely named Ampero One input at 48 kHz. The first run's signal source and reamp routing remain unexplained. |
+| Guitar input to USB recording path | verified for connected PC | User-confirmed playing and quiet runs with the same guitar connection and volume differed by about 230 times in RMS; reamp playback remains unverified. |
 | Firmware version | verified by user reading device | Ampero One firmware `V1.2` reported on 2026-11-24; not queried over USB. |
 | Official editor package | downloaded; editor running | Hotone lists Ampero Editor V1.3.0 for Windows as compatible with Ampero One firmware V1.2. The user installed and connected the editor; its process reports ProductVersion 1.3.0. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
@@ -48,6 +50,12 @@ Hotone's [software support page](https://www.hotone.com/support/3) lists **Amper
 The user reported that Ampero Editor is connected and provided a screenshot showing **Ampero Editor 1.3.0** with a populated Ampero One preset and effect chain. The running executable at `D:\musiccccc\Hotone\Ampero Editor\Ampero Editor.exe` reports ProductVersion `1.3.0`. This is evidence of the editor session, not of a documented control protocol.
 
 With that session open, `device_probe --check-open-ampero` still opened and closed both WinMM ports successfully. A 5-second `midi_capture --seconds 5` run opened and started the Ampero MIDI input, received **0 MIDI events** while the editor screen was idle, and stopped and closed the input successfully. The tool sent no MIDI data, did not change a preset, and did not save preset contents. An idle input trace cannot reveal host-to-device traffic, prove which transport the editor uses, or establish a read command. An active interaction or bidirectional transport trace is needed for the next protocol step.
+
+## USB audio input capture (2026-11-24)
+
+With the editor session open, `audio_capture --seconds 2 --out build/ampero-idle-20261124.wav` opened the uniquely named Ampero One WinMM audio input and saved 93,086 frames (1.939 seconds) of 48 kHz, stereo, 16-bit PCM. `wav_probe` independently read the file as a valid WAV with the same metadata. Channel 1 peak/RMS were 0.1309/0.0279; channel 2 were 0.1311/0.0279; neither channel had full-scale samples. No playing was requested during this run, so the signal source is unknown.
+
+The user then connected a guitar and reported playing throughout a 10-second recording. `audio_capture` saved 477,566 frames (9.949 seconds) at the same format; channel 1 peak/RMS were 0.1572/0.0320, channel 2 were 0.1569/0.0320, with no full-scale samples. A later 12-second recording captured channel RMS about 0.00014 and peak below 0.0008 throughout; the user reported that no playing occurred during its capture or the intended timing was missed. The user confirmed that the guitar remained connected and the guitar and pedal volume settings were unchanged. The played and quiet runs differ by about 230 times in channel-1 RMS, supporting a working guitar-to-USB-input signal path. The initial two-second high-level run remains unexplained. None of these checks establishes ASIO or DI playback/reamp routing. All sample WAV files are ignored by Git.
 
 ## Safe probe
 
