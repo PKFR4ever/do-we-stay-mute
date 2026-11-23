@@ -2,6 +2,7 @@
 #include "app/desktop/device_page.hpp"
 #include "app/desktop/audio_import_page.hpp"
 #include "app/desktop/tone_editor_page.hpp"
+#include "app/desktop/compare_page.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -94,6 +95,8 @@ void apply_style(QApplication& app) {
         QPushButton:hover, QPushButton:focus { border-color: #AAB7C7; background: #28282C; }
         QPushButton:disabled { color: #77757B; }
         QCheckBox { spacing: 8px; }
+        QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #AAB7C7; background: #202023; }
+        QCheckBox::indicator:checked { background: #AAB7C7; }
     )");
 }
 
@@ -106,6 +109,7 @@ int main(int argc, char* argv[]) {
     QString screenshot_path;
     QString reference_path;
     QString di_path;
+    QString candidate_path;
     int selected_page = 0;
     const auto arguments = app.arguments();
     for (int index = 1; index < arguments.size(); ++index) {
@@ -117,6 +121,8 @@ int main(int argc, char* argv[]) {
             reference_path = arguments[++index];
         } else if (arguments[index] == "--di" && index + 1 < arguments.size()) {
             di_path = arguments[++index];
+        } else if (arguments[index] == "--candidate" && index + 1 < arguments.size()) {
+            candidate_path = arguments[++index];
         } else if (arguments[index] == "--page" && index + 1 < arguments.size()) {
             bool valid = false;
             selected_page = arguments[++index].toInt(&valid);
@@ -127,6 +133,7 @@ int main(int argc, char* argv[]) {
         } else {
             std::cerr << "Usage: dwsm_desktop [--library <tones.sqlite>] "
                          "[--reference <ref.wav>] [--di <clean.wav>] "
+                         "[--candidate <wet.wav>] "
                          "[--page 0..4] [--screenshot <image.png>]\n";
             return 2;
         }
@@ -166,6 +173,8 @@ int main(int argc, char* argv[]) {
                                                      new AudioImportPage(reference_path, di_path))
                                     : index == 1 ? static_cast<QWidget*>(
                                                      new ToneEditorPage(library_path))
+                                    : index == 2 ? static_cast<QWidget*>(
+                                                     new ComparePage(reference_path, candidate_path))
                                                  : make_page(info));
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
