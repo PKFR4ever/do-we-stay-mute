@@ -79,5 +79,9 @@ int main() {
     changed.modules.push_back(changed.modules[0]);
     ok &= expect(has_issue(validate_local(changed), "duplicate slot"),
                  "duplicate chain slots are rejected");
+    changed = preset;
+    changed.tags = {"same", "same"};
+    ok &= expect(has_issue(validate_local(changed), "duplicate tag"),
+                 "duplicate tags are rejected before persistence");
     return ok ? 0 : 1;
 }

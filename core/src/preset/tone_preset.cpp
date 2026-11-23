@@ -60,6 +60,11 @@ std::vector<ValidationIssue> validate_local(const TonePreset& preset) {
         issue(issues, "firmware_version", "firmware version is required");
     }
     std::set<std::string> seen_slots;
+    std::set<std::string> seen_tags;
+    for (const auto& tag : preset.tags) {
+        if (tag.empty()) issue(issues, "tags", "tag cannot be empty");
+        if (!seen_tags.insert(tag).second) issue(issues, "tags", "duplicate tag");
+    }
     for (std::size_t index = 0; index < preset.modules.size(); ++index) {
         const auto& module = preset.modules[index];
         const auto path = "modules[" + std::to_string(index) + "]";

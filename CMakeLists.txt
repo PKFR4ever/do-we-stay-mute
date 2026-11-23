@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(do_we_stay_mute VERSION 0.1.0 LANGUAGES CXX)
 
-find_package(Qt6 6.7 COMPONENTS Core REQUIRED)
+find_package(Qt6 6.7 COMPONENTS Core Sql REQUIRED)
 
 include(CTest)
 
@@ -19,6 +19,11 @@ add_library(dwsm_preset_json STATIC services/preset_json/preset_json.cpp)
 target_include_directories(dwsm_preset_json PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_preset_json PUBLIC cxx_std_20)
 target_link_libraries(dwsm_preset_json PUBLIC dwsm_core Qt6::Core)
+
+add_library(dwsm_library STATIC services/library/tone_library.cpp)
+target_include_directories(dwsm_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(dwsm_library PUBLIC cxx_std_20)
+target_link_libraries(dwsm_library PUBLIC dwsm_preset_json Qt6::Sql)
 
 if(MSVC)
     target_compile_options(dwsm_core PRIVATE /W4 /permissive- /Zc:__cplusplus)
@@ -77,6 +82,9 @@ if(BUILD_TESTING)
     add_executable(preset_json_tests tests/preset_json_tests.cpp)
     target_link_libraries(preset_json_tests PRIVATE dwsm_preset_json)
     add_test(NAME preset_json_tests COMMAND preset_json_tests)
+    add_executable(tone_library_tests tests/tone_library_tests.cpp)
+    target_link_libraries(tone_library_tests PRIVATE dwsm_library)
+    add_test(NAME tone_library_tests COMMAND tone_library_tests)
     add_test(NAME cli_version COMMAND dwsm_info --version)
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION "do we stay mute 0\\.1\\.0")
     if(WIN32)
