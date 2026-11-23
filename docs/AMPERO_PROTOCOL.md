@@ -5,8 +5,9 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Capability or command | Status | Evidence / next check |
 |---|---|---|
 | Windows MIDI endpoint enumeration | verified for the development PC | `device_probe` uses WinMM capability queries only; record output with pedal connected and disconnected. |
-| Ampero One endpoint identity | unknown | Compare enumerations and check Windows Device Manager and the official editor. Endpoint name alone is not protocol evidence. |
-| Firmware and editor versions | unknown | Record from hardware screen and official editor. |
+| Ampero One Windows endpoint identity | verified for connected PC | Connected/disconnected inventory delta and present PnP entries show `USB\VID_84EF&PID_001F` with status `OK`. This identifies the device, not its MIDI protocol. |
+| Firmware version | verified by user reading device | Ampero One firmware `V1.2` reported on 2026-11-24; not queried over USB. |
+| Official editor version | unknown | Record from the official editor before interpreting captured messages. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
 | Parameter ID, bounds, and raw encoding | unknown | Verify against a disposable preset before adding any write implementation. |
 | Live edit-buffer write and read-back | unknown | Back up first, test one reversible parameter change, and restore original value. |
@@ -18,6 +19,21 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 `device_probe --json` completed successfully on Windows NT 10.0.26300.0. It reported **0 MIDI inputs** and **1 MIDI output** (`Microsoft GS Wavetable Synth`, manufacturer 1, product 27). The JSON parsed successfully with PowerShell `ConvertFrom-Json`. No Ampero One endpoint was visible in this run; device connectivity and firmware remain unverified. This observation says nothing about whether the pedal can expose MIDI when connected.
 
 `audio_probe --json` reported **1 legacy audio input** (`麦克风阵列 (Realtek(R) Audio)`) and **1 legacy audio output** (`扬声器 (Realtek(R) Audio)`), both with 2 channels and WinMM format mask `1048575`. These are PC endpoints, not verified pedal routes. The mask is an API capability field; it does not confirm a particular sample rate, ASIO driver, routing, latency, or successful recording.
+
+## Connected Ampero One observation (2026-11-24)
+
+The user connected and powered on an Ampero One and reported firmware **V1.2** from its display. The read-only probes then reported:
+
+| Interface | Added endpoint | Reported capability |
+|---|---|---|
+| MIDI input | `Ampero One Subdevice` | WinMM manufacturer 1, product 25, driver version 256 |
+| MIDI output | `Ampero One Subdevice` | WinMM manufacturer 1, product 26, driver version 256 |
+| Audio input | `线路 (Ampero One)` | 2 channels; legacy format mask 1048575 |
+| Audio output | `扬声器 (Ampero One)` | 2 channels; legacy format mask 1048575 |
+
+Windows PnP also reports present USB entries with `VID_84EF&PID_001F`, all status `OK`. The probe's numeric port IDs are enumeration positions, not stable device identifiers; they may change after reconnecting or when other devices appear. No port was opened and no MIDI message, audio playback, or capture occurred. The control protocol, usable sample rates, audio routing, and persistent preset storage remain **unknown**.
+
+Windows lists `HOTONE AUDIO USB Audio Device Driver v5.41.2` as installed, and its control-panel process was running during this check. This confirms driver installation, not an operational ASIO reamp path. The Ampero preset editor and its version were not found in the installed-programs list.
 
 ## Safe probe
 
