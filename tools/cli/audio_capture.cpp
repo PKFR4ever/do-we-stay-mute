@@ -127,7 +127,7 @@ void print_levels(const std::vector<char>& audio, DWORD bytes, DWORD sample_rate
     }
 }
 
-int capture_audio(int seconds, const std::wstring& path) {
+int capture_audio(int seconds, const std::wstring& path, bool arm) {
     if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
         std::cerr << "Output path already exists; choose a new WAV filename.\n";
         return 1;
@@ -157,18 +157,34 @@ int capture_audio(int seconds, const std::wstring& path) {
     header.lpData = audio.data();
     header.dwBufferLength = static_cast<DWORD>(audio.size());
     bool prepared = false;
+    bool canceled = false;
     result = waveInPrepareHeader(input, &header, sizeof(header));
     if (result == MMSYSERR_NOERROR) {
         prepared = true;
         result = waveInAddBuffer(input, &header, sizeof(header));
     }
-    if (result == MMSYSERR_NOERROR) {
+    if (result == MMSYSERR_NOERROR && arm) {
+        std::cout << "Ampero input ready. Press Enter in this terminal when you are ready.\n"
+                     "Recording begins after a local 3-second countdown.\n" << std::flush;
+        std::wstring line;
+        if (!std::getline(std::wcin, line)) {
+            std::cerr << "No local start key received.\n";
+            canceled = true;
+        } else {
+            for (int count = 3; count > 0; --count) {
+                std::cout << count << "... " << std::flush;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
+        }
+    }
+    if (result == MMSYSERR_NOERROR && !canceled) {
         result = waveInStart(input);
         if (result == MMSYSERR_NOERROR) {
-            std::cout << "Recording Ampero One USB audio input for " << seconds
-                      << " second(s); no playback or device control.\n";
+            std::cout << "RECORDING NOW: Ampero One USB input for " << seconds
+                      << " second(s); no playback or device control.\n" << std::flush;
             std::this_thread::sleep_for(std::chrono::seconds(seconds));
             result = waveInStop(input);
+            std::cout << "Recording stopped.\n" << std::flush;
         }
     }
     const auto reset_result = waveInReset(input);
@@ -189,6 +205,9 @@ int capture_audio(int seconds, const std::wstring& path) {
         std::cerr << "Audio capture setup or shutdown failed: WinMM " << result << '\n';
         return 1;
     }
+    if (canceled) {
+        return 2;
+    }
     if (header.dwBytesRecorded == 0 || header.dwBytesRecorded % format.nBlockAlign != 0) {
         std::cerr << "No complete PCM frames were captured.\n";
         return 1;
@@ -205,14 +224,16 @@ int capture_audio(int seconds, const std::wstring& path) {
 
 int wmain(int argc, wchar_t* argv[]) {
     if (argc == 2 && std::wstring_view(argv[1]) == L"--help") {
-        std::cout << "Usage: audio_capture --seconds <1..30> --out <new.wav>\n"
+        std::cout << "Usage: audio_capture --seconds <1..30> --out <new.wav> [--arm]\n"
                      "Record the Ampero One USB audio input as stereo PCM16.\n"
+                     "--arm waits for Enter in this terminal, then counts down 3 seconds locally.\n"
                      "No playback or device control; existing files are never overwritten.\n";
         return 0;
     }
-    if (argc != 5 || std::wstring_view(argv[1]) != L"--seconds" ||
+    const bool arm = argc == 6 && std::wstring_view(argv[5]) == L"--arm";
+    if ((argc != 5 && !arm) || std::wstring_view(argv[1]) != L"--seconds" ||
         std::wstring_view(argv[3]) != L"--out" || std::wstring_view(argv[4]).empty()) {
-        std::cerr << "Usage: audio_capture --seconds <1..30> --out <new.wav>\n";
+        std::cerr << "Usage: audio_capture --seconds <1..30> --out <new.wav> [--arm]\n";
         return 2;
     }
     wchar_t* end = nullptr;
@@ -221,5 +242,5 @@ int wmain(int argc, wchar_t* argv[]) {
         std::cerr << "Duration must be between 1 and 30 seconds.\n";
         return 2;
     }
-    return capture_audio(static_cast<int>(seconds), argv[4]);
+    return capture_audio(static_cast<int>(seconds), argv[4], arm);
 }

@@ -49,6 +49,7 @@ This roadmap turns [`DESIGNE.md`](./DESIGNE.md) into ordered, testable milestone
 - [ ] Repeat at least 5 times with same preset/DI; inspect stability.
 - [ ] Test tail handling: delay/reverb settling and clip duration.
 - [ ] Ensure asynchronous/nonblocking GUI future integration is feasible.
+- [ ] Give time-sensitive recording tests a local arm/start cue and visible stop; do not coordinate exact audio timing through agent chat messages.
 
 **Deliverables:** `tools/cli/device_probe`, `tools/cli/reamp_probe`, protocol evidence notes, sample WAV outputs (private/untracked if copyrighted), error catalog.
 

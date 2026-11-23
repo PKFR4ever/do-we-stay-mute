@@ -16,7 +16,7 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Parameter ID, bounds, and raw encoding | unknown | Verify against a disposable preset before adding any write implementation. |
 | Live edit-buffer write and read-back | unknown | Back up first, test one reversible parameter change, and restore original value. |
 | Persistent slot read/write and read-back | unknown | Do not implement a slot write from an inferred packet format. |
-| USB audio reamp route and latency | unknown | Probe interfaces, then capture a known DI through physical hardware. |
+| USB audio reamp route and latency | REAMP control absent on observed V1.2 device | The official V1.2 manual documents Dry/Effect recording modes but no REAMP switch; the user confirmed the hardware screen has no REAMP option. The official V2.0 manual explicitly routes USB output 1/2 through the effects chain when REAMP is on. Playback through the V1.2 effects chain remains unverified. |
 
 ## Development PC observation (2026-11-23)
 
@@ -56,6 +56,14 @@ With that session open, `device_probe --check-open-ampero` still opened and clos
 With the editor session open, `audio_capture --seconds 2 --out build/ampero-idle-20261124.wav` opened the uniquely named Ampero One WinMM audio input and saved 93,086 frames (1.939 seconds) of 48 kHz, stereo, 16-bit PCM. `wav_probe` independently read the file as a valid WAV with the same metadata. Channel 1 peak/RMS were 0.1309/0.0279; channel 2 were 0.1311/0.0279; neither channel had full-scale samples. No playing was requested during this run, so the signal source is unknown.
 
 The user then connected a guitar and reported playing throughout a 10-second recording. `audio_capture` saved 477,566 frames (9.949 seconds) at the same format; channel 1 peak/RMS were 0.1572/0.0320, channel 2 were 0.1569/0.0320, with no full-scale samples. A later 12-second recording captured channel RMS about 0.00014 and peak below 0.0008 throughout; the user reported that no playing occurred during its capture or the intended timing was missed. The user confirmed that the guitar remained connected and the guitar and pedal volume settings were unchanged. The played and quiet runs differ by about 230 times in channel-1 RMS, supporting a working guitar-to-USB-input signal path. The initial two-second high-level run remains unexplained. None of these checks establishes ASIO or DI playback/reamp routing. All sample WAV files are ignored by Git.
+
+## Firmware-scoped USB audio routing (2026-11-24)
+
+Hotone's [Ampero One manual for firmware V1.2](https://res.hotoneaudio.com/prod/support/Ampero%20One_Online%C2%A0Manual_EN_Firmware%20V1.2_211207.1639020771035.pdf) describes USB recording `REC MODE` on each channel (`Dry` or `Effect`), `REC LEVEL` (-20 to +20 dB), and `MONITOR LEVEL` (-20 to +6 dB). Its USB Audio section does not list a REAMP control. Hotone's [manual for firmware V2.0](https://res.hotoneaudio.com/prod/support/Ampero%20One%20Online%C2%A0Manual%20EN%20for%20Firmware%20V2.0.1691562616596.pdf) adds a REAMP switch and says that, when enabled, USB audio output 1/2 enters the effects chain. This manual comparison does not prove the V1.2 device lacks every possible input path, but it provides no basis to use USB playback as a reamp route on the current firmware. Hotone's [firmware support list](https://www.hotone.com/support/2) pairs Ampero One V2.0 with Editor V1.4.0; the user's current editor is V1.3.0. No firmware update was performed.
+
+The user then inspected `GLOBAL → USB Audio` on the V1.2 pedal and reported **no REAMP option**. At the start of this check, `REC MODE (L)` and `(R)` were both `Effect`. For a DI/wet capture test, the user changed only the left recording mode to `Dry`, leaving the right at `Effect`. These global settings save automatically according to the V1.2 manual; restore the left mode to `Effect` after the test. No firmware update is planned or performed here.
+
+The user ran `audio_capture --seconds 10 --out build/ampero-di-wet-local-01.wav --arm` in a local terminal. The `--arm` option waited for the user's Enter key and displayed a three-second countdown next to the recorder, avoiding chat/tool scheduling uncertainty. `wav_probe` read 476,606 frames (9.929 seconds) of stereo, 48 kHz, PCM16. Channel 1 peak/RMS were 0.1424/0.0113; channel 2 were 0.1358/0.0237; neither clipped. The channels had substantially different levels and a sample correlation of about -0.255. This is consistent with the user-selected `Dry`/`Effect` routing; the raw DI interpretation comes from the manual and the user's device setting, not from reverse-engineering the samples alone. The private recording remains ignored by Git.
 
 ## Safe probe
 

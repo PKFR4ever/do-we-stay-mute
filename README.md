@@ -26,6 +26,8 @@ With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero`
 
 `build/Debug/audio_capture.exe --seconds 10 --out build/ampero-input-test.wav` records the uniquely named Ampero One USB audio input as stereo PCM16, preferring 48 kHz and falling back to 44.1 kHz. It reports duration, peak, RMS and clipped samples per channel, and refuses to overwrite a file. This checks input capture only; it does not play a DI through the pedal or establish a reamp route.
 
+For a time-sensitive playing test, run the command **yourself in a local terminal** with `--arm` appended. The program waits for Enter, shows a local three-second countdown, then starts capture. Use the terminal's `RECORDING NOW` and `Recording stopped` messages as the timing cues; chat messages from the agent are not synchronized to audio capture.
+
 `build/Debug/wav_probe.exe path/to/clean-di.wav` checks a RIFF/WAVE file's encoding, channels, sample rate, frame count, and duration without loading its audio into memory. The current inspector accepts integer PCM (8/16/24/32-bit) and 32-bit IEEE float; other encodings need separate support.
 
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
