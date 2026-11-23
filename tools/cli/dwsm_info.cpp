@@ -1,0 +1,16 @@
+#include "dwsm/version.hpp"
+
+#include <iostream>
+#include <string_view>
+
+int main(int argc, char* argv[]) {
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::cout << "do we stay mute " << dwsm::version() << '\n';
+        return 0;
+    }
+
+    std::cout << "do we stay mute\n"
+                 "or raise our voice?\n\n"
+                 "Usage: dwsm_info --version\n";
+    return argc == 1 ? 0 : 2;
+}
