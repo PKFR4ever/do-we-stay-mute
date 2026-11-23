@@ -7,8 +7,9 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Windows MIDI endpoint enumeration | verified for the development PC | `device_probe` uses WinMM capability queries only; record output with pedal connected and disconnected. |
 | Ampero One Windows endpoint identity | verified for connected PC | Connected/disconnected inventory delta and present PnP entries show `USB\VID_84EF&PID_001F` with status `OK`. This identifies the device, not its MIDI protocol. |
 | WinMM MIDI port open/close | verified for connected PC | `device_probe --check-open-ampero` opened and closed the uniquely named input and output without starting receive or sending data. |
+| Passive WinMM MIDI input capture | verified for connected PC | `midi_capture --seconds 5` opened and started the Ampero input while Editor 1.3.0 was running, then stopped and closed it cleanly. The idle interval produced zero events. |
 | Firmware version | verified by user reading device | Ampero One firmware `V1.2` reported on 2026-11-24; not queried over USB. |
-| Official editor package | downloaded, not installed | Hotone lists Ampero Editor V1.3.0 for Windows as compatible with Ampero One firmware V1.2. Runtime behavior is still unverified. |
+| Official editor package | downloaded; editor running | Hotone lists Ampero Editor V1.3.0 for Windows as compatible with Ampero One firmware V1.2. The user installed and connected the editor; its process reports ProductVersion 1.3.0. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
 | Parameter ID, bounds, and raw encoding | unknown | Verify against a disposable preset before adding any write implementation. |
 | Live edit-buffer write and read-back | unknown | Back up first, test one reversible parameter change, and restore original value. |
@@ -34,18 +35,26 @@ The user connected and powered on an Ampero One and reported firmware **V1.2** f
 
 Windows PnP also reports present USB entries with `VID_84EF&PID_001F`, all status `OK`. The probe's numeric port IDs are enumeration positions, not stable device identifiers; they may change after reconnecting or when other devices appear. The inventory probes opened no port and performed no MIDI message, audio playback, or capture. The control protocol, usable sample rates, audio routing, and persistent preset storage remain **unknown**.
 
-Windows lists `HOTONE AUDIO USB Audio Device Driver v5.41.2` as installed, and its control-panel process was running during this check. This confirms driver installation, not an operational ASIO reamp path. The Ampero preset editor and its version were not found in the installed-programs list.
+Windows lists `HOTONE AUDIO USB Audio Device Driver v5.41.2` as installed, and its control-panel process was running during this check. This confirms driver installation, not an operational ASIO reamp path. The Ampero preset editor was not found in the installed-programs list at that time; the user installed it later.
 
 `device_probe --check-open-ampero` also completed successfully: the MIDI input and output each opened and closed. The test matches the exact Windows name `Ampero One Subdevice` and refuses missing or ambiguous matches. Port access is verified, while any command response and actual parameter control remain unknown.
 
 ## Matching official editor package (2026-11-24)
 
-Hotone's [software support page](https://www.hotone.com/support/3) lists **Ampero Editor V1.3.0 for Windows** as compatible with Ampero One firmware V1.2. The [official ZIP](https://res.hotoneaudio.com/prod/support/Ampero%20Editor%20Setup%201.3.0%20for%20Windows.1623122082082.zip) was saved at `D:\musiccccc\Hotone\Ampero Editor Setup 1.3.0 for Windows.zip` (104,537,323 bytes). Its MD5 `4013937e27abc8f2bbe7da09f94ef8d8` matches the server's `Content-MD5` header; the ZIP integrity check passed and contains `Ampero Editor Setup 1.3.0 for Windows.exe` and release notes. Local SHA-256: `4df82900826ef4a2ddbfa20a0dadf248df70ba774cdc550f45d5e578599cf9e4`. The package has **not** been installed or executed.
+Hotone's [software support page](https://www.hotone.com/support/3) lists **Ampero Editor V1.3.0 for Windows** as compatible with Ampero One firmware V1.2. The [official ZIP](https://res.hotoneaudio.com/prod/support/Ampero%20Editor%20Setup%201.3.0%20for%20Windows.1623122082082.zip) was saved at `D:\musiccccc\Hotone\Ampero Editor Setup 1.3.0 for Windows.zip` (104,537,323 bytes). Its MD5 `4013937e27abc8f2bbe7da09f94ef8d8` matches the server's `Content-MD5` header; the ZIP integrity check passed and contains `Ampero Editor Setup 1.3.0 for Windows.exe` and release notes. Local SHA-256: `4df82900826ef4a2ddbfa20a0dadf248df70ba774cdc550f45d5e578599cf9e4`. The user later installed and launched the editor.
+
+## Editor connected and passive input capture (2026-11-24)
+
+The user reported that Ampero Editor is connected and provided a screenshot showing **Ampero Editor 1.3.0** with a populated Ampero One preset and effect chain. The running executable at `D:\musiccccc\Hotone\Ampero Editor\Ampero Editor.exe` reports ProductVersion `1.3.0`. This is evidence of the editor session, not of a documented control protocol.
+
+With that session open, `device_probe --check-open-ampero` still opened and closed both WinMM ports successfully. A 5-second `midi_capture --seconds 5` run opened and started the Ampero MIDI input, received **0 MIDI events** while the editor screen was idle, and stopped and closed the input successfully. The tool sent no MIDI data, did not change a preset, and did not save preset contents. An idle input trace cannot reveal host-to-device traffic, prove which transport the editor uses, or establish a read command. An active interaction or bidirectional transport trace is needed for the next protocol step.
 
 ## Safe probe
 
 Build the project, connect the device, then run `build/Debug/device_probe.exe --json` and save the output outside the repository if it contains machine-specific device details. Repeat after disconnecting. The tool opens no MIDI port and sends no data.
 
 Run `build/Debug/audio_probe.exe --json` with the pedal connected and disconnected, and compare the lists. A real reamp test must separately play a known DI through the selected hardware route, capture its output, and measure clipping, silence, latency, and repeatability.
+
+Run `build/Debug/midi_capture.exe --seconds 10` to listen to the exact Ampero MIDI input name for a bounded period. It reports event counts, short MIDI messages, and up to 16 bytes of each SysEx message. Keep any device-specific trace private. This is receive-only and cannot observe the editor's outgoing messages.
 
 No MIDI write or persistent slot-save command has been verified. Manual editing through the official software remains the fallback.
