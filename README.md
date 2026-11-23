@@ -6,10 +6,10 @@ A personal guitar tone workstation for the Hotone Ampero One. The project is in 
 
 ## Build (Windows)
 
-Requires CMake 3.20+ and a C++20 compiler. From a developer shell:
+Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core for versioned preset JSON. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
 
 ```powershell
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_PREFIX_PATH="path/to/Qt6/prefix"
 cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
@@ -17,6 +17,8 @@ ctest --test-dir build -C Debug --output-on-failure
 The `dwsm_core` library is portable C++ and does not depend on Qt or hardware libraries. Hardware protocol commands, preset writes, and automated reamping remain unavailable until verified on the actual device and firmware.
 
 The core now includes a typed `TonePreset` model and firmware-scoped `EngineCapabilities` validation. Local presets, a live edit buffer, and verified device-stored slots have separate location types. Device-write validation rejects an unverified engine/firmware registry, unknown slots/models/parameters, illegal values, incomplete snapshots, and write operations whose capability has not been verified. The current Ampero One V1.2 registry is deliberately empty; the passing validation fixture is a synthetic test engine, not a device command mapping.
+
+`build/Debug/preset_json.exe validate path/to/preset.json` checks a local schema v1 preset. `preset_json format path/to/preset.json path/to/new.json` writes a canonical copy without overwriting an existing file. See [preset format](docs/PRESET_FORMAT.md). This JSON service uses Qt Core; `dwsm_core` remains Qt-free.
 
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
