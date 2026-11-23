@@ -30,4 +30,6 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 
 `build/Debug/wav_probe.exe path/to/clean-di.wav` checks a RIFF/WAVE file's encoding, channels, sample rate, frame count, and duration without loading its audio into memory. The current inspector accepts integer PCM (8/16/24/32-bit) and 32-bit IEEE float; other encodings need separate support.
 
+`build/Debug/wav_levels.exe path/to/recording.wav [--baseline path/to/quiet.wav]` streams a 16-bit PCM WAV and reports peak/RMS in dBFS, DC offset, full-scale samples, and stereo correlation. A quiet baseline also shows its RMS and the recording-to-baseline level difference. Record the baseline with the **same input routing and gain** as the recording; this difference is not a calibrated signal-to-noise ratio. The tool does not play audio or access the pedal.
+
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.

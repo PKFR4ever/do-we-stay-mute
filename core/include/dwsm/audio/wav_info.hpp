@@ -13,6 +13,8 @@ struct WavInfo {
     std::uint16_t bits_per_sample{};
     std::uint64_t frames{};
     double duration_seconds{};
+    std::uint64_t data_offset{};
+    std::uint32_t data_bytes{};
 };
 
 enum class WavError {

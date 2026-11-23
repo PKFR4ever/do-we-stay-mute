@@ -6,6 +6,7 @@ include(CTest)
 
 add_library(dwsm_core STATIC
     core/src/audio/wav_info.cpp
+    core/src/audio/wav_levels.cpp
     core/src/version.cpp
 )
 target_include_directories(dwsm_core PUBLIC core/include)
@@ -22,6 +23,9 @@ target_link_libraries(dwsm_info PRIVATE dwsm_core)
 
 add_executable(wav_probe tools/cli/wav_probe.cpp)
 target_link_libraries(wav_probe PRIVATE dwsm_core)
+
+add_executable(wav_levels tools/cli/wav_levels.cpp)
+target_link_libraries(wav_levels PRIVATE dwsm_core)
 
 if(WIN32)
     add_executable(device_probe tools/cli/device_probe.cpp)
@@ -48,6 +52,9 @@ if(BUILD_TESTING)
     add_executable(wav_info_tests tests/wav_info_tests.cpp)
     target_link_libraries(wav_info_tests PRIVATE dwsm_core)
     add_test(NAME wav_info_tests COMMAND wav_info_tests)
+    add_executable(wav_levels_tests tests/wav_levels_tests.cpp)
+    target_link_libraries(wav_levels_tests PRIVATE dwsm_core)
+    add_test(NAME wav_levels_tests COMMAND wav_levels_tests)
     add_test(NAME cli_version COMMAND dwsm_info --version)
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION "do we stay mute 0\\.1\\.0")
     if(WIN32)

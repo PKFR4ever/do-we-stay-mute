@@ -65,6 +65,10 @@ The user then inspected `GLOBAL → USB Audio` on the V1.2 pedal and reported **
 
 The user ran `audio_capture --seconds 10 --out build/ampero-di-wet-local-01.wav --arm` in a local terminal. The `--arm` option waited for the user's Enter key and displayed a three-second countdown next to the recorder, avoiding chat/tool scheduling uncertainty. `wav_probe` read 476,606 frames (9.929 seconds) of stereo, 48 kHz, PCM16. Channel 1 peak/RMS were 0.1424/0.0113; channel 2 were 0.1358/0.0237; neither clipped. The channels had substantially different levels and a sample correlation of about -0.255. This is consistent with the user-selected `Dry`/`Effect` routing; the raw DI interpretation comes from the manual and the user's device setting, not from reverse-engineering the samples alone. The private recording remains ignored by Git.
 
+## Offline WAV level analysis (2026-11-24)
+
+The new `wav_levels` tool independently streams saved PCM16 audio. On the user-confirmed guitar recording with both USB recording channels set to `Effect`, it measured channel RMS of -29.886 dBFS, peaks around -16.08 dBFS, no full-scale samples, and stereo correlation 0.983. On the quiet recording made with the same connection, volume, and `Effect` routing, channel RMS was about -77.06 dBFS and peak about -62 dBFS. The recording-to-baseline RMS difference was about 47.18 dB. This is a relative level comparison, not a calibrated signal-to-noise ratio. The separate `Dry`/`Effect` recording measured RMS -38.940/-32.491 dBFS, with zero full-scale samples and correlation -0.255. Its routing differs from the quiet baseline, so that baseline should not be interpreted as a noise-floor measurement for the dry channel. These recordings are private and ignored by Git.
+
 ## Safe probe
 
 Build the project, connect the device, then run `build/Debug/device_probe.exe --json` and save the output outside the repository if it contains machine-specific device details. Repeat after disconnecting. The tool opens no MIDI port and sends no data.

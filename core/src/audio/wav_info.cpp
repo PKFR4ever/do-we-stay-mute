@@ -65,6 +65,7 @@ WavInspection inspect_wav(std::istream& stream) {
     std::uint16_t block_align = 0;
     std::uint16_t bits_per_sample = 0;
     std::uint32_t audio_bytes = 0;
+    std::uint64_t data_offset = 0;
     std::uint64_t offset = 12;
 
     while (offset + 8 <= riff_end) {
@@ -95,6 +96,7 @@ WavInspection inspect_wav(std::istream& stream) {
             has_format = true;
         } else if (id_is(chunk.data(), "data") && !has_audio) {
             audio_bytes = static_cast<std::uint32_t>(size);
+            data_offset = offset + 8;
             has_audio = true;
         }
         offset = next;
@@ -122,7 +124,7 @@ WavInspection inspect_wav(std::istream& stream) {
     }
     const auto frames = static_cast<std::uint64_t>(audio_bytes / block_align);
     return WavInfo{format_tag, channels, sample_rate, bits_per_sample, frames,
-                   static_cast<double>(frames) / sample_rate};
+                   static_cast<double>(frames) / sample_rate, data_offset, audio_bytes};
 }
 
 const char* describe(WavError error) noexcept {
