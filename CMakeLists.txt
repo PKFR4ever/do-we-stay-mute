@@ -5,6 +5,7 @@ project(do_we_stay_mute VERSION 0.1.0 LANGUAGES CXX)
 include(CTest)
 
 add_library(dwsm_core STATIC
+    core/src/audio/wav_info.cpp
     core/src/version.cpp
 )
 target_include_directories(dwsm_core PUBLIC core/include)
@@ -18,6 +19,9 @@ endif()
 
 add_executable(dwsm_info tools/cli/dwsm_info.cpp)
 target_link_libraries(dwsm_info PRIVATE dwsm_core)
+
+add_executable(wav_probe tools/cli/wav_probe.cpp)
+target_link_libraries(wav_probe PRIVATE dwsm_core)
 
 if(WIN32)
     add_executable(device_probe tools/cli/device_probe.cpp)
@@ -33,6 +37,9 @@ if(WIN32)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(wav_info_tests tests/wav_info_tests.cpp)
+    target_link_libraries(wav_info_tests PRIVATE dwsm_core)
+    add_test(NAME wav_info_tests COMMAND wav_info_tests)
     add_test(NAME cli_version COMMAND dwsm_info --version)
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION "do we stay mute 0\\.1\\.0")
     if(WIN32)
