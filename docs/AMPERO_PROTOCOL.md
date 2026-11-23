@@ -8,7 +8,7 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Ampero One Windows endpoint identity | verified for connected PC | Connected/disconnected inventory delta and present PnP entries show `USB\VID_84EF&PID_001F` with status `OK`. This identifies the device, not its MIDI protocol. |
 | WinMM MIDI port open/close | verified for connected PC | `device_probe --check-open-ampero` opened and closed the uniquely named input and output without starting receive or sending data. |
 | Firmware version | verified by user reading device | Ampero One firmware `V1.2` reported on 2026-11-24; not queried over USB. |
-| Official editor version | unknown | Record from the official editor before interpreting captured messages. |
+| Official editor package | downloaded, not installed | Hotone lists Ampero Editor V1.3.0 for Windows as compatible with Ampero One firmware V1.2. Runtime behavior is still unverified. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
 | Parameter ID, bounds, and raw encoding | unknown | Verify against a disposable preset before adding any write implementation. |
 | Live edit-buffer write and read-back | unknown | Back up first, test one reversible parameter change, and restore original value. |
@@ -37,6 +37,10 @@ Windows PnP also reports present USB entries with `VID_84EF&PID_001F`, all statu
 Windows lists `HOTONE AUDIO USB Audio Device Driver v5.41.2` as installed, and its control-panel process was running during this check. This confirms driver installation, not an operational ASIO reamp path. The Ampero preset editor and its version were not found in the installed-programs list.
 
 `device_probe --check-open-ampero` also completed successfully: the MIDI input and output each opened and closed. The test matches the exact Windows name `Ampero One Subdevice` and refuses missing or ambiguous matches. Port access is verified, while any command response and actual parameter control remain unknown.
+
+## Matching official editor package (2026-11-24)
+
+Hotone's [software support page](https://www.hotone.com/support/3) lists **Ampero Editor V1.3.0 for Windows** as compatible with Ampero One firmware V1.2. The [official ZIP](https://res.hotoneaudio.com/prod/support/Ampero%20Editor%20Setup%201.3.0%20for%20Windows.1623122082082.zip) was saved at `D:\musiccccc\Hotone\Ampero Editor Setup 1.3.0 for Windows.zip` (104,537,323 bytes). Its MD5 `4013937e27abc8f2bbe7da09f94ef8d8` matches the server's `Content-MD5` header; the ZIP integrity check passed and contains `Ampero Editor Setup 1.3.0 for Windows.exe` and release notes. Local SHA-256: `4df82900826ef4a2ddbfa20a0dadf248df70ba774cdc550f45d5e578599cf9e4`. The package has **not** been installed or executed.
 
 ## Safe probe
 
