@@ -41,6 +41,8 @@ Edit a preset's name, modules, tags, or notes by exporting its JSON with `show`,
 
 The **device** page refreshes MIDI and audio endpoint names on a background worker using read-only WinMM capability queries. It opens no port and sends no command. The current Ampero One endpoints appeared in the Windows-rendered page; this confirms endpoint visibility only, not preset control or REAMP support.
 
+The **tone match** page can choose a reference WAV and clean DI WAV and checks both on background workers. It reports encoding, sample rate, channels, duration, RMS, peak, and full-scale samples for PCM16; it flags rate/duration mismatches, clipping, and near-silence. For a reproducible local check, launch with `--reference build/ampero-wet-local-01.wav --di build/ampero-di-local-01.wav`. The page does not yet render candidates, align different takes, or score tone similarity.
+
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
 With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero` checks that the uniquely named MIDI input and output can each be opened and closed. It does not start receiving or send any MIDI data.

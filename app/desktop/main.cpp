@@ -1,5 +1,6 @@
 #include "app/desktop/library_page.hpp"
 #include "app/desktop/device_page.hpp"
+#include "app/desktop/audio_import_page.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -102,6 +103,8 @@ int main(int argc, char* argv[]) {
     app.setApplicationName("do we stay mute");
     QString library_path;
     QString screenshot_path;
+    QString reference_path;
+    QString di_path;
     int selected_page = 0;
     const auto arguments = app.arguments();
     for (int index = 1; index < arguments.size(); ++index) {
@@ -109,6 +112,10 @@ int main(int argc, char* argv[]) {
             library_path = arguments[++index];
         } else if (arguments[index] == "--screenshot" && index + 1 < arguments.size()) {
             screenshot_path = arguments[++index];
+        } else if (arguments[index] == "--reference" && index + 1 < arguments.size()) {
+            reference_path = arguments[++index];
+        } else if (arguments[index] == "--di" && index + 1 < arguments.size()) {
+            di_path = arguments[++index];
         } else if (arguments[index] == "--page" && index + 1 < arguments.size()) {
             bool valid = false;
             selected_page = arguments[++index].toInt(&valid);
@@ -118,6 +125,7 @@ int main(int argc, char* argv[]) {
             }
         } else {
             std::cerr << "Usage: dwsm_desktop [--library <tones.sqlite>] "
+                         "[--reference <ref.wav>] [--di <clean.wav>] "
                          "[--page 0..4] [--screenshot <image.png>]\n";
             return 2;
         }
@@ -153,6 +161,8 @@ int main(int argc, char* argv[]) {
         item->setToolTip(QString::fromUtf8(info.function));
         stack->addWidget(index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
                                     : index == 3 ? static_cast<QWidget*>(new DevicePage)
+                                    : index == 0 ? static_cast<QWidget*>(
+                                                     new AudioImportPage(reference_path, di_path))
                                                  : make_page(info));
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
