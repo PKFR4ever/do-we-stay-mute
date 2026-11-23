@@ -6,7 +6,9 @@
 #include <QSqlQuery>
 #include <QUuid>
 
+#include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace dwsm::services {
 namespace {
@@ -164,6 +166,78 @@ LibraryResult<std::vector<int>> ToneLibrary::revision_numbers(const std::string&
     std::vector<int> numbers;
     while (query.next()) numbers.push_back(query.value(0).toInt());
     return numbers;
+}
+
+LibraryResult<int> ToneLibrary::restore_revision(const std::string& id, int revision) {
+    const auto old = load_revision(id, revision);
+    if (const auto* error = std::get_if<LibraryError>(&old)) return *error;
+    return save(std::get<preset::TonePreset>(old));
+}
+
+LibraryResult<int> ToneLibrary::duplicate(const std::string& id, const std::string& new_id,
+                                         const std::string& new_name) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("SELECT 1 FROM presets WHERE id = ?");
+    query.addBindValue(qtext(new_id));
+    if (!query.exec()) return sql_error(query);
+    if (query.next()) return LibraryError{"new preset ID already exists"};
+    query.finish();
+    const auto source = load(id);
+    if (const auto* error = std::get_if<LibraryError>(&source)) return *error;
+    auto copy = std::get<preset::TonePreset>(source);
+    copy.id = new_id;
+    copy.name = new_name;
+    return save(copy);
+}
+
+std::optional<LibraryError> ToneLibrary::set_favorite(const std::string& id, bool favorite) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("UPDATE presets SET favorite = ? WHERE id = ?");
+    query.addBindValue(favorite ? 1 : 0);
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (query.numRowsAffected() != 1) return LibraryError{"preset not found"};
+    return std::nullopt;
+}
+
+LibraryResult<std::vector<PresetSummary>> ToneLibrary::search(const std::string& text,
+                                                               const std::string& tag,
+                                                               bool favorites_only) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    if (!query.exec("SELECT id,name,engine_id,firmware_version,notes,favorite,current_revision "
+                    "FROM presets ORDER BY name COLLATE NOCASE, id")) {
+        return sql_error(query);
+    }
+    const auto needle = qtext(text);
+    const auto wanted_tag = qtext(tag);
+    std::vector<PresetSummary> matches;
+    while (query.next()) {
+        PresetSummary summary{utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                              utf8(query.value(2).toString()), utf8(query.value(3).toString()),
+                              utf8(query.value(4).toString()), {}, query.value(5).toBool(),
+                              query.value(6).toInt()};
+        QSqlQuery tags_query(db_);
+        tags_query.prepare("SELECT tag FROM tags WHERE preset_id = ? ORDER BY tag");
+        tags_query.addBindValue(qtext(summary.id));
+        if (!tags_query.exec()) return sql_error(tags_query);
+        while (tags_query.next()) summary.tags.push_back(utf8(tags_query.value(0).toString()));
+        if (favorites_only && !summary.favorite) continue;
+        if (!wanted_tag.isEmpty() &&
+            !std::any_of(summary.tags.begin(), summary.tags.end(), [&](const auto& item) {
+                return qtext(item).compare(wanted_tag, Qt::CaseInsensitive) == 0;
+            })) continue;
+        bool text_matches = needle.isEmpty() ||
+                            qtext(summary.name).contains(needle, Qt::CaseInsensitive) ||
+                            qtext(summary.notes).contains(needle, Qt::CaseInsensitive);
+        for (const auto& item : summary.tags) {
+            if (qtext(item).contains(needle, Qt::CaseInsensitive)) text_matches = true;
+        }
+        if (text_matches) matches.push_back(std::move(summary));
+    }
+    return matches;
 }
 
 } // namespace dwsm::services

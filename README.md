@@ -22,6 +22,8 @@ The core now includes a typed `TonePreset` model and firmware-scoped `EngineCapa
 
 The Qt Sql `ToneLibrary` service now persists local presets in SQLite with WAL journaling and a revision snapshot on every successful save. It validates presets before writing, updates a preset and its tags in one transaction, can load a previous revision, and rejects databases with a newer schema version. A test closes and reopens the file to verify persistence. The library is currently an internal service; a user-facing library command and desktop page are next.
 
+The library service also supports editing by saving a revised preset, duplication under a new ID, notes and tags from the preset, a separate favorite flag, case-insensitive search across names/notes/tags, and restoration of an older snapshot as a **new** revision. These are local-only operations; they never imply a hardware slot was saved.
+
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
 With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero` checks that the uniquely named MIDI input and output can each be opened and closed. It does not start receiving or send any MIDI data.

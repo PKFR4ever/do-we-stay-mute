@@ -47,6 +47,21 @@ int main(int argc, char* argv[]) {
         const auto* revisions = std::get_if<std::vector<int>>(&numbers);
         ok &= expect(revisions && *revisions == std::vector<int>({2, 1}),
                      "invalid save leaves revision history unchanged");
+        ok &= expect(!library.set_favorite("tone-1", true), "favorite can be set");
+        const auto selected = library.search("edited", "clean", true);
+        const auto* found = std::get_if<std::vector<dwsm::services::PresetSummary>>(&selected);
+        ok &= expect(found && found->size() == 1 && (*found)[0].favorite &&
+                         (*found)[0].current_revision == 2,
+                     "search combines notes, tags, and favorite filter");
+        const auto copy = library.duplicate("tone-1", "tone-2", "Copy name");
+        ok &= expect(std::get_if<int>(&copy) && std::get<int>(copy) == 1,
+                     "duplicate creates a new first revision");
+        ok &= expect(std::holds_alternative<dwsm::services::LibraryError>(
+                         library.duplicate("tone-1", "tone-2", "Overwrite attempt")),
+                     "duplicate refuses an existing destination ID");
+        const auto restored = library.restore_revision("tone-1", 1);
+        ok &= expect(std::get_if<int>(&restored) && std::get<int>(restored) == 3,
+                     "restoring an older snapshot creates a new revision");
     }
     {
         dwsm::services::ToneLibrary reopened;
@@ -55,13 +70,23 @@ int main(int argc, char* argv[]) {
         ok &= expect(!open_error, "library reopens after process-style close");
         if (open_error) return 1;
         const auto latest = reopened.load("tone-1");
-        const auto older = reopened.load_revision("tone-1", 1);
+        const auto older = reopened.load_revision("tone-1", 2);
+        const auto copied = reopened.load("tone-2");
         const auto* current = std::get_if<dwsm::preset::TonePreset>(&latest);
         const auto* snapshot = std::get_if<dwsm::preset::TonePreset>(&older);
-        ok &= expect(current && current->name == "Second name" &&
-                         current->notes == "edited", "latest persisted after reopen");
-        ok &= expect(snapshot && snapshot->name == "First name" &&
-                         snapshot->notes == "original", "original snapshot survives edit");
+        const auto* duplicate = std::get_if<dwsm::preset::TonePreset>(&copied);
+        ok &= expect(current && current->name == "First name" &&
+                         current->notes == "original", "restored revision survives reopen");
+        ok &= expect(snapshot && snapshot->name == "Second name" &&
+                         snapshot->notes == "edited", "intermediate snapshot survives restore");
+        ok &= expect(duplicate && duplicate->name == "Copy name" &&
+                         duplicate->notes == "edited", "duplicate survives reopen");
+        const auto favorites = reopened.search({}, {}, true);
+        const auto* favorite_rows =
+            std::get_if<std::vector<dwsm::services::PresetSummary>>(&favorites);
+        ok &= expect(favorite_rows && favorite_rows->size() == 1 &&
+                         (*favorite_rows)[0].id == "tone-1",
+                     "favorite metadata persists and is not copied");
     }
     QFile::remove(path);
     QFile::remove(path + "-wal");

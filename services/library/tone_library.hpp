@@ -15,6 +15,17 @@ namespace dwsm::services {
 struct LibraryError { std::string message; };
 template <typename T> using LibraryResult = std::variant<T, LibraryError>;
 
+struct PresetSummary {
+    std::string id;
+    std::string name;
+    std::string engine_id;
+    std::string firmware_version;
+    std::string notes;
+    std::vector<std::string> tags;
+    bool favorite{};
+    int current_revision{};
+};
+
 class ToneLibrary {
 public:
     ToneLibrary();
@@ -27,6 +38,13 @@ public:
     LibraryResult<preset::TonePreset> load(const std::string& id) const;
     LibraryResult<preset::TonePreset> load_revision(const std::string& id, int revision) const;
     LibraryResult<std::vector<int>> revision_numbers(const std::string& id) const;
+    LibraryResult<int> restore_revision(const std::string& id, int revision);
+    LibraryResult<int> duplicate(const std::string& id, const std::string& new_id,
+                                 const std::string& new_name);
+    std::optional<LibraryError> set_favorite(const std::string& id, bool favorite);
+    LibraryResult<std::vector<PresetSummary>> search(const std::string& text = {},
+                                                     const std::string& tag = {},
+                                                     bool favorites_only = false) const;
 
 private:
     QString connection_name_;
