@@ -1,6 +1,7 @@
 #include "app/desktop/library_page.hpp"
 #include "app/desktop/device_page.hpp"
 #include "app/desktop/audio_import_page.hpp"
+#include "app/desktop/tone_editor_page.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -163,6 +164,8 @@ int main(int argc, char* argv[]) {
                                     : index == 3 ? static_cast<QWidget*>(new DevicePage)
                                     : index == 0 ? static_cast<QWidget*>(
                                                      new AudioImportPage(reference_path, di_path))
+                                    : index == 1 ? static_cast<QWidget*>(
+                                                     new ToneEditorPage(library_path))
                                                  : make_page(info));
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,

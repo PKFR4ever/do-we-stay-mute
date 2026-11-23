@@ -71,12 +71,14 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     auto* actions = new QHBoxLayout;
     auto* new_button = new QPushButton("New local preset");
     auto* import_button = new QPushButton("Import JSON");
+    auto* refresh_button = new QPushButton("Refresh");
     edit_button_ = new QPushButton("Edit JSON");
     duplicate_button_ = new QPushButton("Duplicate");
     favorite_button_ = new QPushButton("Favorite");
     restore_button_ = new QPushButton("Restore revision");
     actions->addWidget(new_button);
     actions->addWidget(import_button);
+    actions->addWidget(refresh_button);
     actions->addWidget(edit_button_);
     actions->addWidget(duplicate_button_);
     actions->addWidget(favorite_button_);
@@ -93,6 +95,8 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     connect(list_, &QListWidget::currentRowChanged, this, [this] { show_current(); });
     connect(new_button, &QPushButton::clicked, this, [this] { create_new(); });
     connect(import_button, &QPushButton::clicked, this, [this] { import_json(); });
+    connect(refresh_button, &QPushButton::clicked, this,
+            [this] { refresh(current_id()); });
     connect(edit_button_, &QPushButton::clicked, this, [this] { edit_json(); });
     connect(duplicate_button_, &QPushButton::clicked, this, [this] { duplicate_current(); });
     connect(favorite_button_, &QPushButton::clicked, this, [this] { toggle_favorite(); });
@@ -102,6 +106,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
         status_->setText("Cannot open local library: " + qtext(error->message));
         new_button->setEnabled(false);
         import_button->setEnabled(false);
+        refresh_button->setEnabled(false);
     } else {
         ready_ = true;
         refresh();
