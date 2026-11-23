@@ -1,4 +1,5 @@
 #include "app/desktop/library_page.hpp"
+#include "app/desktop/device_page.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -151,7 +152,8 @@ int main(int argc, char* argv[]) {
         item->setSizeHint(QSize(220, 62));
         item->setToolTip(QString::fromUtf8(info.function));
         stack->addWidget(index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
-                                    : make_page(info));
+                                    : index == 3 ? static_cast<QWidget*>(new DevicePage)
+                                                 : make_page(info));
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
                      stack, &QStackedWidget::setCurrentIndex);
@@ -168,7 +170,7 @@ int main(int argc, char* argv[]) {
     window.resize(1100, 720);
     window.show();
     if (!screenshot_path.isEmpty()) {
-        QTimer::singleShot(150, &app, [&] {
+        QTimer::singleShot(700, &app, [&] {
             if (!window.grab().save(screenshot_path)) app.exit(1);
             else app.quit();
         });

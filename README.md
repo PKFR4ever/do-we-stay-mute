@@ -6,7 +6,7 @@ A personal guitar tone workstation for the Hotone Ampero One. The project is in 
 
 ## Build (Windows)
 
-Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core, Sql (with the QSQLITE driver), and Widgets. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
+Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core, Sql (with the QSQLITE driver), Widgets, and Concurrent. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
 
 ```powershell
 cmake -S . -B build -DCMAKE_PREFIX_PATH="path/to/Qt6/prefix"
@@ -38,6 +38,8 @@ build/Debug/library_cli.exe build/tones.sqlite restore local-1 1
 Edit a preset's name, modules, tags, or notes by exporting its JSON with `show`, editing that file, and importing it again with the same ID. Each import creates a new revision. The database and test fixture paths above are examples under the ignored `build/` directory; keep a backup of any library you care about.
 
 `build/Debug/dwsm_desktop.exe` opens the Qt desktop shell with the five design-document page names, functional sublabels, keyboard navigation, and charcoal theme. The **library** page uses a SQLite file in the user's application-data directory by default; `--library build/tones.sqlite` selects a different file for testing. It can create a local preset, import JSON, search and filter by tag/favorite, inspect a snapshot, edit JSON into a new revision, duplicate, toggle favorite, and restore an older revision. The other pages show current capability status; no GUI action writes to the pedal. On this development PC, a Windows-rendered screenshot of the populated library page was inspected after launch. The offscreen platform did not render installed fonts correctly, so visual checks use the normal Windows platform.
+
+The **device** page refreshes MIDI and audio endpoint names on a background worker using read-only WinMM capability queries. It opens no port and sends no command. The current Ampero One endpoints appeared in the Windows-rendered page; this confirms endpoint visibility only, not preset control or REAMP support.
 
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
