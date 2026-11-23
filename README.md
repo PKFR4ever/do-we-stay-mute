@@ -18,6 +18,8 @@ The `dwsm_core` library is portable C++ and does not depend on Qt or hardware li
 
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
+With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero` checks that the uniquely named MIDI input and output can each be opened and closed. It does not start receiving or send any MIDI data.
+
 `build/Debug/audio_probe.exe --json` lists Windows legacy audio inputs and outputs. It does not play or record audio, and its format mask is not proof of ASIO support or a working USB reamp route.
 
 `build/Debug/wav_probe.exe path/to/clean-di.wav` checks a RIFF/WAVE file's encoding, channels, sample rate, frame count, and duration without loading its audio into memory. The current inspector accepts integer PCM (8/16/24/32-bit) and 32-bit IEEE float; other encodings need separate support.

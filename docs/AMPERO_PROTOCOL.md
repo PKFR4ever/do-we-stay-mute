@@ -6,6 +6,7 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 |---|---|---|
 | Windows MIDI endpoint enumeration | verified for the development PC | `device_probe` uses WinMM capability queries only; record output with pedal connected and disconnected. |
 | Ampero One Windows endpoint identity | verified for connected PC | Connected/disconnected inventory delta and present PnP entries show `USB\VID_84EF&PID_001F` with status `OK`. This identifies the device, not its MIDI protocol. |
+| WinMM MIDI port open/close | verified for connected PC | `device_probe --check-open-ampero` opened and closed the uniquely named input and output without starting receive or sending data. |
 | Firmware version | verified by user reading device | Ampero One firmware `V1.2` reported on 2026-11-24; not queried over USB. |
 | Official editor version | unknown | Record from the official editor before interpreting captured messages. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
@@ -31,9 +32,11 @@ The user connected and powered on an Ampero One and reported firmware **V1.2** f
 | Audio input | `线路 (Ampero One)` | 2 channels; legacy format mask 1048575 |
 | Audio output | `扬声器 (Ampero One)` | 2 channels; legacy format mask 1048575 |
 
-Windows PnP also reports present USB entries with `VID_84EF&PID_001F`, all status `OK`. The probe's numeric port IDs are enumeration positions, not stable device identifiers; they may change after reconnecting or when other devices appear. No port was opened and no MIDI message, audio playback, or capture occurred. The control protocol, usable sample rates, audio routing, and persistent preset storage remain **unknown**.
+Windows PnP also reports present USB entries with `VID_84EF&PID_001F`, all status `OK`. The probe's numeric port IDs are enumeration positions, not stable device identifiers; they may change after reconnecting or when other devices appear. The inventory probes opened no port and performed no MIDI message, audio playback, or capture. The control protocol, usable sample rates, audio routing, and persistent preset storage remain **unknown**.
 
 Windows lists `HOTONE AUDIO USB Audio Device Driver v5.41.2` as installed, and its control-panel process was running during this check. This confirms driver installation, not an operational ASIO reamp path. The Ampero preset editor and its version were not found in the installed-programs list.
+
+`device_probe --check-open-ampero` also completed successfully: the MIDI input and output each opened and closed. The test matches the exact Windows name `Ampero One Subdevice` and refuses missing or ambiguous matches. Port access is verified, while any command response and actual parameter control remain unknown.
 
 ## Safe probe
 

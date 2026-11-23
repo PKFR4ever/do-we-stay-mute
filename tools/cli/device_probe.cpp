@@ -118,17 +118,88 @@ bool list_outputs(bool json) {
     return ok;
 }
 
+const char* open_error(MMRESULT result) {
+    switch (result) {
+    case MMSYSERR_ALLOCATED: return "port is already allocated (possibly by another app)";
+    case MMSYSERR_BADDEVICEID: return "port ID is no longer valid";
+    case MMSYSERR_NODRIVER: return "driver is unavailable";
+    case MMSYSERR_NOMEM: return "insufficient memory";
+    default: return "WinMM could not open the port";
+    }
+}
+
+int check_ampero_open() {
+    constexpr wchar_t name[] = L"Ampero One Subdevice";
+    UINT input_id = 0;
+    UINT output_id = 0;
+    unsigned input_matches = 0;
+    unsigned output_matches = 0;
+    for (UINT id = 0; id < midiInGetNumDevs(); ++id) {
+        MIDIINCAPSW caps{};
+        if (midiInGetDevCapsW(id, &caps, sizeof(caps)) == MMSYSERR_NOERROR &&
+            std::wstring_view(caps.szPname) == name) {
+            input_id = id;
+            ++input_matches;
+        }
+    }
+    for (UINT id = 0; id < midiOutGetNumDevs(); ++id) {
+        MIDIOUTCAPSW caps{};
+        if (midiOutGetDevCapsW(id, &caps, sizeof(caps)) == MMSYSERR_NOERROR &&
+            std::wstring_view(caps.szPname) == name) {
+            output_id = id;
+            ++output_matches;
+        }
+    }
+    if (input_matches != 1 || output_matches != 1) {
+        std::cerr << "Expected one Ampero One input and output; found " << input_matches
+                  << " input(s) and " << output_matches << " output(s). Nothing opened.\n";
+        return 1;
+    }
+
+    HMIDIIN input = nullptr;
+    auto result = midiInOpen(&input, input_id, 0, 0, CALLBACK_NULL);
+    if (result != MMSYSERR_NOERROR) {
+        std::cerr << "Input open failed: " << open_error(result) << " (WinMM " << result << ")\n";
+        return 1;
+    }
+    result = midiInClose(input);
+    if (result != MMSYSERR_NOERROR) {
+        std::cerr << "Input close failed: WinMM " << result << '\n';
+        return 1;
+    }
+    std::cout << "Ampero One MIDI input opened and closed successfully; receive was not started.\n";
+
+    HMIDIOUT output = nullptr;
+    result = midiOutOpen(&output, output_id, 0, 0, CALLBACK_NULL);
+    if (result != MMSYSERR_NOERROR) {
+        std::cerr << "Output open failed: " << open_error(result) << " (WinMM " << result
+                  << ")\n";
+        return 1;
+    }
+    result = midiOutClose(output);
+    if (result != MMSYSERR_NOERROR) {
+        std::cerr << "Output close failed: WinMM " << result << '\n';
+        return 1;
+    }
+    std::cout << "Ampero One MIDI output opened and closed successfully; no message was sent.\n";
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "Usage: device_probe [--json]\n"
-                     "List Windows MIDI endpoints (read-only; sends no messages).\n";
+        std::cout << "Usage: device_probe [--json | --check-open-ampero]\n"
+                     "List Windows MIDI endpoints (read-only; sends no messages).\n"
+                     "--check-open-ampero opens and closes the uniquely named ports without sending data.\n";
         return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--check-open-ampero") {
+        return check_ampero_open();
     }
     const bool json = argc == 2 && std::string_view(argv[1]) == "--json";
     if (argc != 1 && !json) {
-        std::cerr << "Usage: device_probe [--json]\n";
+        std::cerr << "Usage: device_probe [--json | --check-open-ampero]\n";
         return 2;
     }
 
