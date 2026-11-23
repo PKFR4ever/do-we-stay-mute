@@ -6,7 +6,7 @@ A personal guitar tone workstation for the Hotone Ampero One. The project is in 
 
 ## Build (Windows)
 
-Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core and Sql (with the QSQLITE driver) for preset JSON and the local library. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
+Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core, Sql (with the QSQLITE driver), and Widgets. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
 
 ```powershell
 cmake -S . -B build -DCMAKE_PREFIX_PATH="path/to/Qt6/prefix"
@@ -36,6 +36,8 @@ build/Debug/library_cli.exe build/tones.sqlite restore local-1 1
 ```
 
 Edit a preset's name, modules, tags, or notes by exporting its JSON with `show`, editing that file, and importing it again with the same ID. Each import creates a new revision. The database and test fixture paths above are examples under the ignored `build/` directory; keep a backup of any library you care about.
+
+`build/Debug/dwsm_desktop.exe` opens the first Qt desktop shell with the five design-document page names, functional sublabels, keyboard navigation, and charcoal theme. The current pages show truthful capability status; library/editor controls are being connected. The shell has no device-write action. On the development PC, a Windows-rendered screenshot was inspected after a successful launch; the offscreen platform did not render installed fonts correctly, so visual checks use the normal Windows platform.
 
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 

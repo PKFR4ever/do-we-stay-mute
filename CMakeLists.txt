@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(do_we_stay_mute VERSION 0.1.0 LANGUAGES CXX)
 
-find_package(Qt6 6.7 COMPONENTS Core Sql REQUIRED)
+find_package(Qt6 6.7 COMPONENTS Core Sql Widgets REQUIRED)
 
 include(CTest)
 
@@ -24,6 +24,10 @@ add_library(dwsm_library STATIC services/library/tone_library.cpp)
 target_include_directories(dwsm_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_library PUBLIC cxx_std_20)
 target_link_libraries(dwsm_library PUBLIC dwsm_preset_json Qt6::Sql)
+
+add_executable(dwsm_desktop app/desktop/main.cpp)
+target_compile_features(dwsm_desktop PRIVATE cxx_std_20)
+target_link_libraries(dwsm_desktop PRIVATE Qt6::Widgets dwsm_library)
 
 if(MSVC)
     target_compile_options(dwsm_core PRIVATE /W4 /permissive- /Zc:__cplusplus)
