@@ -16,6 +16,8 @@ ctest --test-dir build -C Debug --output-on-failure
 
 The `dwsm_core` library is portable C++ and does not depend on Qt or hardware libraries. Hardware protocol commands, preset writes, and automated reamping remain unavailable until verified on the actual device and firmware.
 
+The core now includes a typed `TonePreset` model and firmware-scoped `EngineCapabilities` validation. Local presets, a live edit buffer, and verified device-stored slots have separate location types. Device-write validation rejects an unverified engine/firmware registry, unknown slots/models/parameters, illegal values, incomplete snapshots, and write operations whose capability has not been verified. The current Ampero One V1.2 registry is deliberately empty; the passing validation fixture is a synthetic test engine, not a device command mapping.
+
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
 With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero` checks that the uniquely named MIDI input and output can each be opened and closed. It does not start receiving or send any MIDI data.

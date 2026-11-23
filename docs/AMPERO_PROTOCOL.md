@@ -14,6 +14,7 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | Official editor package | downloaded; editor running | Hotone lists Ampero Editor V1.3.0 for Windows as compatible with Ampero One firmware V1.2. The user installed and connected the editor; its process reports ProductVersion 1.3.0. |
 | Harmless state read | unknown | Capture official editor traffic or documented read command for this firmware. |
 | Parameter ID, bounds, and raw encoding | unknown | Verify against a disposable preset before adding any write implementation. |
+| Typed local preset/capability model | implemented offline; Ampero mapping unknown | `dwsm_core` validates structural fields and values against firmware-scoped capability fixtures. No V1.2 model or parameter ID has been verified, and device-write validation remains disabled. |
 | Live edit-buffer write and read-back | unknown | Back up first, test one reversible parameter change, and restore original value. |
 | Persistent slot read/write and read-back | unknown | Do not implement a slot write from an inferred packet format. |
 | USB audio reamp route and latency | REAMP control absent on observed V1.2 device | The official V1.2 manual documents Dry/Effect recording modes but no REAMP switch; the user confirmed the hardware screen has no REAMP option. The official V2.0 manual explicitly routes USB output 1/2 through the effects chain when REAMP is on. Playback through the V1.2 effects chain remains unverified. |
