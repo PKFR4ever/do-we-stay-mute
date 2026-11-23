@@ -32,4 +32,6 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 
 `build/Debug/wav_levels.exe path/to/recording.wav [--baseline path/to/quiet.wav]` streams a 16-bit PCM WAV and reports peak/RMS in dBFS, DC offset, full-scale samples, and stereo correlation. A quiet baseline also shows its RMS and the recording-to-baseline level difference. Record the baseline with the **same input routing and gain** as the recording; this difference is not a calibrated signal-to-noise ratio. The tool does not play audio or access the pedal.
 
+`build/Debug/wav_split.exe path/to/stereo.wav path/to/new-left.wav path/to/new-right.wav` extracts the exact left and right samples into separate mono PCM16 WAVs. It is useful after a manual `Dry`/`Effect` recording, where the left output is the selected dry channel and the right output is the selected effected channel. It does not infer channel roles from audio, change the source, access hardware, or overwrite output files.
+
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
