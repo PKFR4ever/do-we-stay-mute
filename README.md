@@ -20,9 +20,22 @@ The core now includes a typed `TonePreset` model and firmware-scoped `EngineCapa
 
 `build/Debug/preset_json.exe validate path/to/preset.json` checks a local schema v1 preset. `preset_json format path/to/preset.json path/to/new.json` writes a canonical copy without overwriting an existing file. See [preset format](docs/PRESET_FORMAT.md). This JSON service uses Qt Core; `dwsm_core` remains Qt-free.
 
-The Qt Sql `ToneLibrary` service now persists local presets in SQLite with WAL journaling and a revision snapshot on every successful save. It validates presets before writing, updates a preset and its tags in one transaction, can load a previous revision, and rejects databases with a newer schema version. A test closes and reopens the file to verify persistence. The library is currently an internal service; a user-facing library command and desktop page are next.
+The Qt Sql `ToneLibrary` service persists local presets in SQLite with WAL journaling and a revision snapshot on every successful save. It validates presets before writing, updates a preset and its tags in one transaction, can load a previous revision, and rejects databases with a newer schema version. A test closes and reopens the file to verify persistence.
 
 The library service also supports editing by saving a revised preset, duplication under a new ID, notes and tags from the preset, a separate favorite flag, case-insensitive search across names/notes/tags, and restoration of an older snapshot as a **new** revision. These are local-only operations; they never imply a hardware slot was saved.
+
+`build/Debug/library_cli.exe` exposes this local library without a GUI. For example:
+
+```powershell
+build/Debug/library_cli.exe build/tones.sqlite import build/my-tone.json
+build/Debug/library_cli.exe build/tones.sqlite list --query clean --tag draft
+build/Debug/library_cli.exe build/tones.sqlite favorite local-1 on
+build/Debug/library_cli.exe build/tones.sqlite duplicate local-1 local-2 "copy of quiet"
+build/Debug/library_cli.exe build/tones.sqlite show local-1 --revision 1
+build/Debug/library_cli.exe build/tones.sqlite restore local-1 1
+```
+
+Edit a preset's name, modules, tags, or notes by exporting its JSON with `show`, editing that file, and importing it again with the same ID. Each import creates a new revision. The database and test fixture paths above are examples under the ignored `build/` directory; keep a backup of any library you care about.
 
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
