@@ -25,8 +25,9 @@ target_include_directories(dwsm_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_library PUBLIC cxx_std_20)
 target_link_libraries(dwsm_library PUBLIC dwsm_preset_json Qt6::Sql)
 
-add_executable(dwsm_desktop app/desktop/main.cpp)
+add_executable(dwsm_desktop app/desktop/main.cpp app/desktop/library_page.cpp)
 target_compile_features(dwsm_desktop PRIVATE cxx_std_20)
+target_include_directories(dwsm_desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(dwsm_desktop PRIVATE Qt6::Widgets dwsm_library)
 
 if(MSVC)

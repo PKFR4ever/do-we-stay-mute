@@ -1,14 +1,19 @@
+#include "app/desktop/library_page.hpp"
+
 #include <QApplication>
+#include <QDir>
 #include <QFrame>
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include <array>
+#include <iostream>
 
 namespace {
 
@@ -80,6 +85,12 @@ void apply_style(QApplication& app) {
         QListWidget::item:selected { background: #28282C; color: #E3E0DD; border-left: 3px solid #AAB7C7; }
         QListWidget::item:hover { background: #28282C; }
         QListWidget::item:focus { border: 1px solid #AAB7C7; }
+        QLineEdit, QPlainTextEdit { background: #202023; border: 1px solid #4A484D; padding: 8px; selection-background-color: #AAB7C7; selection-color: #141416; }
+        QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #AAB7C7; }
+        QPushButton { background: #202023; border: 1px solid #4A484D; padding: 9px 12px; min-height: 20px; }
+        QPushButton:hover, QPushButton:focus { border-color: #AAB7C7; background: #28282C; }
+        QPushButton:disabled { color: #77757B; }
+        QCheckBox { spacing: 8px; }
     )");
 }
 
@@ -88,6 +99,33 @@ void apply_style(QApplication& app) {
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName("do we stay mute");
+    QString library_path;
+    QString screenshot_path;
+    int selected_page = 0;
+    const auto arguments = app.arguments();
+    for (int index = 1; index < arguments.size(); ++index) {
+        if (arguments[index] == "--library" && index + 1 < arguments.size()) {
+            library_path = arguments[++index];
+        } else if (arguments[index] == "--screenshot" && index + 1 < arguments.size()) {
+            screenshot_path = arguments[++index];
+        } else if (arguments[index] == "--page" && index + 1 < arguments.size()) {
+            bool valid = false;
+            selected_page = arguments[++index].toInt(&valid);
+            if (!valid || selected_page < 0 || selected_page >= static_cast<int>(pages.size())) {
+                std::cerr << "Page index must be 0..4.\n";
+                return 2;
+            }
+        } else {
+            std::cerr << "Usage: dwsm_desktop [--library <tones.sqlite>] "
+                         "[--page 0..4] [--screenshot <image.png>]\n";
+            return 2;
+        }
+    }
+    if (library_path.isEmpty()) {
+        const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QDir().mkpath(directory);
+        library_path = directory + "/tones.sqlite";
+    }
     apply_style(app);
     QMainWindow window;
     window.setWindowTitle("do we stay mute — or raise our voice?");
@@ -106,16 +144,18 @@ int main(int argc, char* argv[]) {
     navigation->setFocusPolicy(Qt::StrongFocus);
     navigation->setSpacing(4);
     auto* stack = new QStackedWidget;
-    for (const auto& info : pages) {
+    for (std::size_t index = 0; index < pages.size(); ++index) {
+        const auto& info = pages[index];
         auto* item = new QListWidgetItem(QString::fromUtf8(info.title) + "\n" +
                                          QString::fromUtf8(info.function), navigation);
         item->setSizeHint(QSize(220, 62));
         item->setToolTip(QString::fromUtf8(info.function));
-        stack->addWidget(make_page(info));
+        stack->addWidget(index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
+                                    : make_page(info));
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
                      stack, &QStackedWidget::setCurrentIndex);
-    navigation->setCurrentRow(0);
+    navigation->setCurrentRow(selected_page);
     side_layout->addWidget(brand);
     side_layout->addWidget(note);
     side_layout->addSpacing(14);
@@ -127,11 +167,9 @@ int main(int argc, char* argv[]) {
     window.setCentralWidget(splitter);
     window.resize(1100, 720);
     window.show();
-    const auto arguments = app.arguments();
-    if (arguments.size() == 3 && arguments[1] == "--screenshot") {
-        const auto path = arguments[2];
+    if (!screenshot_path.isEmpty()) {
         QTimer::singleShot(150, &app, [&] {
-            if (!window.grab().save(path)) app.exit(1);
+            if (!window.grab().save(screenshot_path)) app.exit(1);
             else app.quit();
         });
     }
