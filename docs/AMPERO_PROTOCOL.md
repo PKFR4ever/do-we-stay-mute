@@ -17,8 +17,12 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 
 `device_probe --json` completed successfully on Windows NT 10.0.26300.0. It reported **0 MIDI inputs** and **1 MIDI output** (`Microsoft GS Wavetable Synth`, manufacturer 1, product 27). The JSON parsed successfully with PowerShell `ConvertFrom-Json`. No Ampero One endpoint was visible in this run; device connectivity and firmware remain unverified. This observation says nothing about whether the pedal can expose MIDI when connected.
 
+`audio_probe --json` reported **1 legacy audio input** (`麦克风阵列 (Realtek(R) Audio)`) and **1 legacy audio output** (`扬声器 (Realtek(R) Audio)`), both with 2 channels and WinMM format mask `1048575`. These are PC endpoints, not verified pedal routes. The mask is an API capability field; it does not confirm a particular sample rate, ASIO driver, routing, latency, or successful recording.
+
 ## Safe probe
 
 Build the project, connect the device, then run `build/Debug/device_probe.exe --json` and save the output outside the repository if it contains machine-specific device details. Repeat after disconnecting. The tool opens no MIDI port and sends no data.
+
+Run `build/Debug/audio_probe.exe --json` with the pedal connected and disconnected, and compare the lists. A real reamp test must separately play a known DI through the selected hardware route, capture its output, and measure clipping, silence, latency, and repeatability.
 
 No MIDI write or persistent slot-save command has been verified. Manual editing through the official software remains the fallback.

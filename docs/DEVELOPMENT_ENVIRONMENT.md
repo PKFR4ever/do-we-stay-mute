@@ -10,5 +10,6 @@ Observed on 2026-11-23:
 | Ampero One model/firmware | Not observed |
 | Official editor and USB/ASIO driver | Not observed |
 | Cable/audio interface | Not observed |
+| Visible audio endpoints | Realtek microphone array and speakers via WinMM; no Ampero endpoint observed |
 
 The M0 CLI tools can inspect the PC without changing device state. Hardware validation requires the actual pedal, firmware details, and audio routing.
