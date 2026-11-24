@@ -13,6 +13,7 @@ add_library(dwsm_core STATIC
     core/src/audio/ab_playback.cpp
     core/src/matching/aligned_score.cpp
     core/src/matching/reference_score.cpp
+    core/src/optimizer/bounded_search.cpp
     core/src/preset/tone_preset.cpp
     core/src/version.cpp
 )
@@ -107,6 +108,9 @@ if(BUILD_TESTING)
     add_executable(reference_score_tests tests/reference_score_tests.cpp)
     target_link_libraries(reference_score_tests PRIVATE dwsm_core)
     add_test(NAME reference_score_tests COMMAND reference_score_tests)
+    add_executable(bounded_search_tests tests/bounded_search_tests.cpp)
+    target_link_libraries(bounded_search_tests PRIVATE dwsm_core)
+    add_test(NAME bounded_search_tests COMMAND bounded_search_tests)
     add_executable(ab_playback_tests tests/ab_playback_tests.cpp)
     target_link_libraries(ab_playback_tests PRIVATE dwsm_core)
     add_test(NAME ab_playback_tests COMMAND ab_playback_tests)
