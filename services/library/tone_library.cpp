@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <utility>
 
 namespace dwsm::services {
@@ -59,7 +60,7 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
     if (!query.exec("PRAGMA user_version") || !query.next()) return sql_error(query);
     const int schema_version = query.value(0).toInt();
     query.finish();
-    if (schema_version > 1) return LibraryError{"library schema is newer than this application"};
+    if (schema_version > 2) return LibraryError{"library schema is newer than this application"};
     for (const char* statement : {
              "CREATE TABLE IF NOT EXISTS presets ("
              "id TEXT PRIMARY KEY, name TEXT NOT NULL, engine_id TEXT NOT NULL, "
@@ -77,6 +78,25 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
     }
     if (schema_version == 0 && !query.exec("PRAGMA user_version = 1")) {
         return sql_error(query);
+    }
+    if (schema_version < 2) {
+        if (!db_.transaction()) return db_error(db_);
+        for (const char* statement : {
+                 "CREATE TABLE IF NOT EXISTS setlists ("
+                 "id TEXT PRIMARY KEY, name TEXT NOT NULL)",
+                 "CREATE TABLE IF NOT EXISTS setlist_entries ("
+                 "setlist_id TEXT NOT NULL REFERENCES setlists(id) ON DELETE CASCADE, "
+                 "position INTEGER NOT NULL, song TEXT NOT NULL, section TEXT NOT NULL, "
+                 "preset_id TEXT NOT NULL REFERENCES presets(id), target_slot TEXT NOT NULL, "
+                 "notes TEXT NOT NULL, PRIMARY KEY(setlist_id, position))",
+                 "PRAGMA user_version = 2"}) {
+            if (!query.exec(QString::fromLatin1(statement))) {
+                const auto error = sql_error(query);
+                db_.rollback();
+                return error;
+            }
+        }
+        if (!db_.commit()) return db_error(db_);
     }
     return std::nullopt;
 }
@@ -238,6 +258,87 @@ LibraryResult<std::vector<PresetSummary>> ToneLibrary::search(const std::string&
         if (text_matches) matches.push_back(std::move(summary));
     }
     return matches;
+}
+
+std::optional<LibraryError> ToneLibrary::save_setlist(const Setlist& setlist) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (setlist.id.empty() || setlist.name.empty())
+        return LibraryError{"setlist ID and name must not be empty"};
+    std::map<std::string, std::string> target_slots;
+    for (const auto& entry : setlist.entries) {
+        if (entry.song.empty() || entry.section.empty() || entry.preset_id.empty())
+            return LibraryError{"each entry needs a song, section, and local preset ID"};
+        if (!entry.target_slot.empty()) {
+            const auto [iterator, inserted] = target_slots.emplace(entry.target_slot, entry.preset_id);
+            if (!inserted && iterator->second != entry.preset_id)
+                return LibraryError{"one target slot maps to different presets in this setlist"};
+        }
+    }
+    if (!db_.transaction()) return db_error(db_);
+    auto fail = [&](LibraryError error) -> std::optional<LibraryError> {
+        db_.rollback();
+        return error;
+    };
+    QSqlQuery query(db_);
+    query.prepare("INSERT INTO setlists(id,name) VALUES(?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET name=excluded.name");
+    query.addBindValue(qtext(setlist.id));
+    query.addBindValue(qtext(setlist.name));
+    if (!query.exec()) return fail(sql_error(query));
+    query.prepare("DELETE FROM setlist_entries WHERE setlist_id = ?");
+    query.addBindValue(qtext(setlist.id));
+    if (!query.exec()) return fail(sql_error(query));
+    for (std::size_t index = 0; index < setlist.entries.size(); ++index) {
+        const auto& entry = setlist.entries[index];
+        query.prepare("INSERT INTO setlist_entries(setlist_id,position,song,section,preset_id,"
+                      "target_slot,notes) VALUES(?,?,?,?,?,?,?)");
+        query.addBindValue(qtext(setlist.id));
+        query.addBindValue(static_cast<qlonglong>(index));
+        query.addBindValue(qtext(entry.song));
+        query.addBindValue(qtext(entry.section));
+        query.addBindValue(qtext(entry.preset_id));
+        query.addBindValue(qtext(entry.target_slot));
+        query.addBindValue(qtext(entry.notes));
+        if (!query.exec()) return fail(sql_error(query));
+    }
+    if (!db_.commit()) return fail(db_error(db_));
+    return std::nullopt;
+}
+
+LibraryResult<Setlist> ToneLibrary::load_setlist(const std::string& id) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("SELECT name FROM setlists WHERE id = ?");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (!query.next()) return LibraryError{"setlist not found"};
+    Setlist result{id, utf8(query.value(0).toString()), {}};
+    query.finish();
+    query.prepare("SELECT song,section,preset_id,target_slot,notes FROM setlist_entries "
+                  "WHERE setlist_id = ? ORDER BY position");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    while (query.next()) {
+        result.entries.push_back({utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                                  utf8(query.value(2).toString()), utf8(query.value(3).toString()),
+                                  utf8(query.value(4).toString())});
+    }
+    return result;
+}
+
+LibraryResult<std::vector<SetlistSummary>> ToneLibrary::list_setlists() const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    if (!query.exec("SELECT s.id,s.name,COUNT(e.position) FROM setlists s "
+                    "LEFT JOIN setlist_entries e ON e.setlist_id=s.id "
+                    "GROUP BY s.id,s.name ORDER BY s.name COLLATE NOCASE,s.id"))
+        return sql_error(query);
+    std::vector<SetlistSummary> result;
+    while (query.next()) {
+        result.push_back({utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                          query.value(2).toInt()});
+    }
+    return result;
 }
 
 } // namespace dwsm::services

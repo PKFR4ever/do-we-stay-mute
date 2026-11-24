@@ -26,6 +26,26 @@ struct PresetSummary {
     int current_revision{};
 };
 
+struct SetlistEntry {
+    std::string song;
+    std::string section;
+    std::string preset_id;
+    std::string target_slot; // Local plan only until hardware slot IDs are verified.
+    std::string notes;
+};
+
+struct Setlist {
+    std::string id;
+    std::string name;
+    std::vector<SetlistEntry> entries;
+};
+
+struct SetlistSummary {
+    std::string id;
+    std::string name;
+    int entry_count{};
+};
+
 class ToneLibrary {
 public:
     ToneLibrary();
@@ -45,6 +65,9 @@ public:
     LibraryResult<std::vector<PresetSummary>> search(const std::string& text = {},
                                                      const std::string& tag = {},
                                                      bool favorites_only = false) const;
+    std::optional<LibraryError> save_setlist(const Setlist& setlist);
+    LibraryResult<Setlist> load_setlist(const std::string& id) const;
+    LibraryResult<std::vector<SetlistSummary>> list_setlists() const;
 
 private:
     QString connection_name_;

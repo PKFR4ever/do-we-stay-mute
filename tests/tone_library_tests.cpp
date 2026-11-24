@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QUuid>
 
 #include <iostream>
@@ -62,6 +64,21 @@ int main(int argc, char* argv[]) {
         const auto restored = library.restore_revision("tone-1", 1);
         ok &= expect(std::get_if<int>(&restored) && std::get<int>(restored) == 3,
                      "restoring an older snapshot creates a new revision");
+        dwsm::services::Setlist setlist{"set-1", "Rehearsal", {{"Song A", "Verse", "tone-1", "P01-1", "quiet intro"},
+                                                                  {"Song A", "Chorus", "tone-2", "P01-2", "louder"}}};
+        ok &= expect(!library.save_setlist(setlist), "setlist saves ordered song sections");
+        const auto listed = library.list_setlists();
+        const auto* setlists = std::get_if<std::vector<dwsm::services::SetlistSummary>>(&listed);
+        ok &= expect(setlists && setlists->size() == 1 && (*setlists)[0].entry_count == 2,
+                     "setlist list counts entries");
+        auto invalid_setlist = setlist;
+        invalid_setlist.entries[1].target_slot = "P01-1";
+        ok &= expect(library.save_setlist(invalid_setlist).has_value(),
+                     "conflicting target slot mapping is rejected");
+        invalid_setlist = setlist;
+        invalid_setlist.entries[1].preset_id = "missing-preset";
+        ok &= expect(library.save_setlist(invalid_setlist).has_value(),
+                     "missing preset rolls back setlist save");
     }
     {
         dwsm::services::ToneLibrary reopened;
@@ -87,9 +104,38 @@ int main(int argc, char* argv[]) {
         ok &= expect(favorite_rows && favorite_rows->size() == 1 &&
                          (*favorite_rows)[0].id == "tone-1",
                      "favorite metadata persists and is not copied");
+        const auto loaded_setlist = reopened.load_setlist("set-1");
+        const auto* setlist = std::get_if<dwsm::services::Setlist>(&loaded_setlist);
+        ok &= expect(setlist && setlist->name == "Rehearsal" && setlist->entries.size() == 2 &&
+                         setlist->entries[0].song == "Song A" &&
+                         setlist->entries[1].target_slot == "P01-2" &&
+                         setlist->entries[1].preset_id == "tone-2",
+                     "ordered setlist survives reopen and failed save");
     }
     QFile::remove(path);
     QFile::remove(path + "-wal");
     QFile::remove(path + "-shm");
+    const auto legacy_path = QCoreApplication::applicationDirPath() + "/tone-library-legacy-" +
+                             QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", "legacy-setup");
+        db.setDatabaseName(legacy_path);
+        ok &= expect(db.open(), "legacy fixture database opens");
+        QSqlQuery query(db);
+        ok &= expect(query.exec("PRAGMA user_version = 1"), "legacy schema version is created");
+        query.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("legacy-setup");
+    {
+        dwsm::services::ToneLibrary migrated;
+        ok &= expect(!migrated.open(legacy_path), "version 1 library migrates to setlists");
+        const auto empty = migrated.list_setlists();
+        ok &= expect(std::get_if<std::vector<dwsm::services::SetlistSummary>>(&empty),
+                     "migrated library can list setlists");
+    }
+    QFile::remove(legacy_path);
+    QFile::remove(legacy_path + "-wal");
+    QFile::remove(legacy_path + "-shm");
     return ok ? 0 : 1;
 }

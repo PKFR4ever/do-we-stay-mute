@@ -24,6 +24,8 @@ The Qt Sql `ToneLibrary` service persists local presets in SQLite with WAL journ
 
 The library service also supports editing by saving a revised preset, duplication under a new ID, notes and tags from the preset, a separate favorite flag, case-insensitive search across names/notes/tags, and restoration of an older snapshot as a **new** revision. These are local-only operations; they never imply a hardware slot was saved.
 
+SQLite schema v2 adds local rehearsal setlists. A setlist stores ordered song/section entries, their local preset IDs, notes, and optional planned hardware slot labels. Saves are transactional, reject missing presets and conflicting mappings of one slot to different presets, and migrate existing v1 libraries. The slot labels are local planning data until actual device slot IDs and writes are verified.
+
 `build/Debug/library_cli.exe` exposes this local library without a GUI. For example:
 
 ```powershell
