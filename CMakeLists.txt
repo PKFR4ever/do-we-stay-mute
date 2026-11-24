@@ -14,6 +14,7 @@ add_library(dwsm_core STATIC
     core/src/matching/aligned_score.cpp
     core/src/matching/reference_score.cpp
     core/src/optimizer/bounded_search.cpp
+    core/src/optimizer/staged_search.cpp
     core/src/preset/tone_preset.cpp
     core/src/version.cpp
 )
@@ -118,6 +119,9 @@ if(BUILD_TESTING)
     add_executable(bounded_search_tests tests/bounded_search_tests.cpp)
     target_link_libraries(bounded_search_tests PRIVATE dwsm_core)
     add_test(NAME bounded_search_tests COMMAND bounded_search_tests)
+    add_executable(staged_search_tests tests/staged_search_tests.cpp)
+    target_link_libraries(staged_search_tests PRIVATE dwsm_core)
+    add_test(NAME staged_search_tests COMMAND staged_search_tests)
     add_executable(search_checkpoint_tests tests/search_checkpoint_tests.cpp)
     target_link_libraries(search_checkpoint_tests PRIVATE dwsm_session)
     add_test(NAME search_checkpoint_tests COMMAND search_checkpoint_tests)
