@@ -15,6 +15,7 @@ struct EffectModuleState {
     std::string model_id;
     bool enabled{true};
     std::map<std::string, ParameterValue> parameters;
+    bool operator==(const EffectModuleState&) const = default;
 };
 
 struct TonePreset {
@@ -25,6 +26,7 @@ struct TonePreset {
     std::vector<EffectModuleState> modules;
     std::vector<std::string> tags;
     std::string notes;
+    bool operator==(const TonePreset&) const = default;
 };
 
 // Location is deliberately separate from the preset contents. A local revision,

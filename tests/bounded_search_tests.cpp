@@ -67,6 +67,30 @@ int main() {
         }, {}, source.get_token());
     const auto* stopped = std::get_if<dwsm::optimizer::SearchRun>(&canceled);
     if (!stopped || !stopped->canceled || stopped->history.size() != 5) return 1;
+    std::size_t resumed_evaluations = 0;
+    std::size_t resumed_checkpoints = 0;
+    const auto resumed = dwsm::optimizer::search_bounded(base, caps, selected, config,
+        [&](const dwsm::preset::TonePreset& tone) -> std::optional<double> {
+            ++resumed_evaluations;
+            return evaluator(tone);
+        }, [&](const dwsm::optimizer::Candidate&) { ++resumed_checkpoints; },
+        {}, stopped);
+    const auto* continued = std::get_if<dwsm::optimizer::SearchRun>(&resumed);
+    if (!continued || continued->canceled ||
+        continued->history.size() != run->history.size() ||
+        resumed_evaluations + stopped->history.size() != run->history.size() ||
+        resumed_checkpoints != resumed_evaluations ||
+        continued->best_index != run->best_index) return 1;
+    for (std::size_t i = 0; i < run->history.size(); ++i) {
+        if (continued->history[i].preset != run->history[i].preset ||
+            continued->history[i].origin != run->history[i].origin ||
+            continued->history[i].loss != run->history[i].loss) return 1;
+    }
+    auto invalid_resume = *stopped;
+    invalid_resume.history[1].preset.name = "tampered";
+    if (!std::holds_alternative<dwsm::optimizer::SearchFailure>(
+            dwsm::optimizer::search_bounded(base, caps, selected, config, evaluator,
+                                             {}, {}, &invalid_resume))) return 1;
 
     auto unknown = caps;
     unknown.slots.clear();
