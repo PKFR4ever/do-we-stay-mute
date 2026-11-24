@@ -11,10 +11,15 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QResizeEvent;
+class QSplitter;
 
 class LibraryPage final : public QWidget {
 public:
     explicit LibraryPage(const QString& database_path, QWidget* parent = nullptr);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void refresh(const QString& select_id = {});
@@ -38,6 +43,7 @@ private:
     QCheckBox* favorites_{};
     QListWidget* list_{};
     QPlainTextEdit* detail_{};
+    QSplitter* contents_{};
     QLabel* status_{};
     QPushButton* edit_button_{};
     QPushButton* duplicate_button_{};

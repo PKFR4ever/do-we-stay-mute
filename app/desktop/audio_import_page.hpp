@@ -12,6 +12,8 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QResizeEvent;
+class QSplitter;
 
 struct ClipReport {
     QString path;
@@ -24,6 +26,9 @@ class AudioImportPage final : public QWidget {
 public:
     AudioImportPage(const QString& reference_path, const QString& di_path,
                     QWidget* parent = nullptr);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void choose_reference();
@@ -38,6 +43,7 @@ private:
     QLineEdit* di_path_{};
     QPlainTextEdit* reference_report_{};
     QPlainTextEdit* di_report_{};
+    QSplitter* reports_{};
     QLabel* status_{};
     QPushButton* reference_button_{};
     QPushButton* di_button_{};

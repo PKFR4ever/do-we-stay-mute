@@ -98,3 +98,5 @@ Audio recordings and device dumps are ignored by Git by default. Keep your own b
 The desktop sidebar shows Alt+1 through Alt+5 shortcuts for switching among its five pages; each page item also lists its shortcut in a tooltip.
 
 An engine-neutral search can save its full run after every candidate with `save_search_checkpoint` and resume the same seeded sequence after loading that JSON file. The checkpoint is replaced atomically and its seed is stored as an exact decimal string. A synthetic test verifies interruption, reload, resume, and rejection of malformed files. No desktop search job or Ampero control is connected to this service yet.
+
+The desktop accepts `--size WIDTHxHEIGHT` (680x480 to 3840x2160) for window-layout checks. Narrow windows scroll vertically; the WAV reports and library details stack instead of squeezing side by side, and long action rows use a grid. Windows screenshots at 720x600 were inspected for all five pages. A manual keyboard and screen-reader pass remains useful before calling accessibility complete.

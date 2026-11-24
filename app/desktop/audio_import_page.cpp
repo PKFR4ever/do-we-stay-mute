@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -101,18 +102,18 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     di_row->addWidget(di_button_);
     layout->addLayout(di_row);
 
-    auto* reports = new QSplitter(Qt::Horizontal);
+    reports_ = new QSplitter(Qt::Horizontal);
     reference_report_ = new QPlainTextEdit;
     reference_report_->setReadOnly(true);
     reference_report_->setAccessibleName("Reference WAV inspection");
     di_report_ = new QPlainTextEdit;
     di_report_->setReadOnly(true);
     di_report_->setAccessibleName("DI WAV inspection");
-    reports->addWidget(reference_report_);
-    reports->addWidget(di_report_);
-    reports->setSizes({450, 450});
-    reports->setChildrenCollapsible(false);
-    layout->addWidget(reports, 1);
+    reports_->addWidget(reference_report_);
+    reports_->addWidget(di_report_);
+    reports_->setSizes({450, 450});
+    reports_->setChildrenCollapsible(false);
+    layout->addWidget(reports_, 1);
     status_ = new QLabel("Choose reference and DI WAV files. This is a local preflight only.");
     status_->setWordWrap(true);
     status_->setObjectName("sidebarNote");
@@ -134,6 +135,15 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     });
     if (!reference_path.isEmpty()) analyze_reference(reference_path);
     if (!di_path.isEmpty()) analyze_di(di_path);
+}
+
+void AudioImportPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    const auto orientation = width() < 700 ? Qt::Vertical : Qt::Horizontal;
+    if (reports_->orientation() != orientation) {
+        reports_->setOrientation(orientation);
+        reports_->setSizes({1, 1});
+    }
 }
 
 void AudioImportPage::choose_reference() {

@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -20,6 +21,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSplitter>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -61,20 +63,20 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     filters->addWidget(favorites_);
     layout->addLayout(filters);
 
-    auto* splitter = new QSplitter(Qt::Horizontal);
+    contents_ = new QSplitter(Qt::Horizontal);
     list_ = new QListWidget;
     list_->setAccessibleName("Saved local presets");
     detail_ = new QPlainTextEdit;
     detail_->setReadOnly(true);
     detail_->setPlaceholderText("Choose a local preset to see its JSON snapshot.");
     detail_->setAccessibleName("Selected preset JSON");
-    splitter->addWidget(list_);
-    splitter->addWidget(detail_);
-    splitter->setSizes({260, 540});
-    splitter->setChildrenCollapsible(false);
-    layout->addWidget(splitter, 1);
+    contents_->addWidget(list_);
+    contents_->addWidget(detail_);
+    contents_->setSizes({260, 540});
+    contents_->setChildrenCollapsible(false);
+    layout->addWidget(contents_, 1);
 
-    auto* actions = new QHBoxLayout;
+    auto* actions = new QGridLayout;
     auto* new_button = new QPushButton("New local preset");
     auto* import_button = new QPushButton("Import JSON");
     auto* refresh_button = new QPushButton("Refresh");
@@ -82,26 +84,25 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     duplicate_button_ = new QPushButton("Duplicate");
     favorite_button_ = new QPushButton("Favorite");
     restore_button_ = new QPushButton("Restore revision");
-    actions->addWidget(new_button);
-    actions->addWidget(import_button);
-    actions->addWidget(refresh_button);
-    actions->addWidget(edit_button_);
-    actions->addWidget(duplicate_button_);
-    actions->addWidget(favorite_button_);
-    actions->addWidget(restore_button_);
+    actions->addWidget(new_button, 0, 0);
+    actions->addWidget(import_button, 0, 1);
+    actions->addWidget(refresh_button, 1, 0);
+    actions->addWidget(edit_button_, 1, 1);
+    actions->addWidget(duplicate_button_, 2, 0);
+    actions->addWidget(favorite_button_, 2, 1);
+    actions->addWidget(restore_button_, 3, 0);
     layout->addLayout(actions);
-    auto* utilities = new QHBoxLayout;
+    auto* utilities = new QGridLayout;
     auto* setlists_button = new QPushButton("Rehearsal setlists");
     backup_button_ = new QPushButton("Export library backup");
     auto* diff_button = new QPushButton("Compare revisions");
     auto* audio_button = new QPushButton("Audio sources");
     auto* projects_button = new QPushButton("Tone projects");
-    utilities->addWidget(setlists_button);
-    utilities->addWidget(diff_button);
-    utilities->addWidget(audio_button);
-    utilities->addWidget(projects_button);
-    utilities->addWidget(backup_button_);
-    utilities->addStretch();
+    utilities->addWidget(setlists_button, 0, 0);
+    utilities->addWidget(diff_button, 0, 1);
+    utilities->addWidget(audio_button, 1, 0);
+    utilities->addWidget(projects_button, 1, 1);
+    utilities->addWidget(backup_button_, 2, 0);
     layout->addLayout(utilities);
     status_ = new QLabel("Local database only. Device slot sync is unavailable on this build.");
     status_->setObjectName("sidebarNote");
@@ -161,6 +162,15 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
         refresh();
     }
     show_current();
+}
+
+void LibraryPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    const auto orientation = width() < 700 ? Qt::Vertical : Qt::Horizontal;
+    if (contents_->orientation() != orientation) {
+        contents_->setOrientation(orientation);
+        contents_->setSizes({1, 1});
+    }
 }
 
 QString LibraryPage::current_id() const {

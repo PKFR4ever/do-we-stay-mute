@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -46,16 +47,16 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     layout->addWidget(function);
     layout->addWidget(subtitle);
 
-    auto* selection = new QHBoxLayout;
+    auto* selection = new QGridLayout;
     preset_choice_ = new QComboBox;
     preset_choice_->setAccessibleName("Choose local preset");
     auto* load_button = new QPushButton("Load");
     auto* refresh_button = new QPushButton("Refresh list");
     auto* new_button = new QPushButton("New local preset");
-    selection->addWidget(preset_choice_, 1);
-    selection->addWidget(load_button);
-    selection->addWidget(refresh_button);
-    selection->addWidget(new_button);
+    selection->addWidget(preset_choice_, 0, 0, 1, 2);
+    selection->addWidget(load_button, 1, 0);
+    selection->addWidget(refresh_button, 1, 1);
+    selection->addWidget(new_button, 2, 0);
     layout->addLayout(selection);
 
     auto* form = new QFormLayout;
@@ -75,16 +76,15 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     modules_ = new QListWidget;
     modules_->setAccessibleName("Local effect chain plan");
     layout->addWidget(modules_, 1);
-    auto* actions = new QHBoxLayout;
+    auto* actions = new QGridLayout;
     add_button_ = new QPushButton("Add module");
     remove_button_ = new QPushButton("Remove module");
     edit_parameter_button_ = new QPushButton("Edit existing raw value");
     save_button_ = new QPushButton("Save local revision");
-    actions->addWidget(add_button_);
-    actions->addWidget(remove_button_);
-    actions->addWidget(edit_parameter_button_);
-    actions->addStretch();
-    actions->addWidget(save_button_);
+    actions->addWidget(add_button_, 0, 0);
+    actions->addWidget(remove_button_, 0, 1);
+    actions->addWidget(edit_parameter_button_, 1, 0);
+    actions->addWidget(save_button_, 1, 1);
     layout->addLayout(actions);
     status_ = new QLabel("Local plan only. Device parameter control is unavailable on V1.2.");
     status_->setObjectName("sidebarNote");

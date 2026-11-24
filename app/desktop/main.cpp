@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -89,6 +90,7 @@ void apply_style(QApplication& app) {
         QListWidget::item { padding: 11px 12px; border-bottom: 1px solid #4A484D; }
         QListWidget::item:selected { background: #28282C; color: #E3E0DD; border-left: 3px solid #AAB7C7; }
         QListWidget::item:hover { background: #28282C; }
+        QListWidget:focus, QComboBox:focus { border: 1px solid #AAB7C7; }
         QListWidget::item:focus { border: 1px solid #AAB7C7; }
         QLineEdit, QPlainTextEdit { background: #202023; border: 1px solid #4A484D; padding: 8px; selection-background-color: #AAB7C7; selection-color: #141416; }
         QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #AAB7C7; }
@@ -96,6 +98,7 @@ void apply_style(QApplication& app) {
         QPushButton:hover, QPushButton:focus { border-color: #AAB7C7; background: #28282C; }
         QPushButton:disabled { color: #77757B; }
         QCheckBox { spacing: 8px; }
+        QCheckBox:focus { color: #FFFFFF; }
         QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #AAB7C7; background: #202023; }
         QCheckBox::indicator:checked { background: #AAB7C7; }
     )");
@@ -112,6 +115,8 @@ int main(int argc, char* argv[]) {
     QString di_path;
     QString candidate_path;
     int selected_page = 0;
+    int window_width = 1100;
+    int window_height = 720;
     const auto arguments = app.arguments();
     for (int index = 1; index < arguments.size(); ++index) {
         if (arguments[index] == "--library" && index + 1 < arguments.size()) {
@@ -131,11 +136,24 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Page index must be 0..4.\n";
                 return 2;
             }
+        } else if (arguments[index] == "--size" && index + 1 < arguments.size()) {
+            const auto parts = arguments[++index].split('x');
+            bool width_valid = false, height_valid = false;
+            if (parts.size() == 2) {
+                window_width = parts[0].toInt(&width_valid);
+                window_height = parts[1].toInt(&height_valid);
+            }
+            if (!width_valid || !height_valid || window_width < 680 || window_width > 3840 ||
+                window_height < 480 || window_height > 2160) {
+                std::cerr << "Window size must be WIDTHxHEIGHT, from 680x480 to 3840x2160.\n";
+                return 2;
+            }
         } else {
             std::cerr << "Usage: dwsm_desktop [--library <tones.sqlite>] "
                          "[--reference <ref.wav>] [--di <clean.wav>] "
                          "[--candidate <wet.wav>] "
-                         "[--page 0..4] [--screenshot <image.png>]\n";
+                         "[--page 0..4] [--size WIDTHxHEIGHT] "
+                         "[--screenshot <image.png>]\n";
             return 2;
         }
     }
@@ -150,27 +168,32 @@ int main(int argc, char* argv[]) {
     auto* splitter = new QSplitter(Qt::Horizontal);
     auto* sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
+    sidebar->setMinimumWidth(220);
     auto* side_layout = new QVBoxLayout(sidebar);
     side_layout->setContentsMargins(20, 24, 12, 18);
     side_layout->setSpacing(15);
     auto* brand = new QLabel("do we stay mute\nor raise our voice?");
     brand->setObjectName("brand");
+    brand->setWordWrap(true);
     auto* note = new QLabel("a little tool for making noise.\nAlt+1-5: switch pages");
     note->setObjectName("sidebarNote");
     note->setWordWrap(true);
     auto* navigation = new QListWidget;
     navigation->setAccessibleName("Pages");
     navigation->setFocusPolicy(Qt::StrongFocus);
+    navigation->setWordWrap(true);
     navigation->setSpacing(4);
     auto* stack = new QStackedWidget;
     for (std::size_t index = 0; index < pages.size(); ++index) {
         const auto& info = pages[index];
-        auto* item = new QListWidgetItem(QString::fromUtf8(info.title) + "\n" +
+        const QString nav_title = index == 1 ? "please don't\nnormalize me" :
+                                                QString::fromUtf8(info.title);
+        auto* item = new QListWidgetItem(nav_title + "\n" +
                                          QString::fromUtf8(info.function), navigation);
-        item->setSizeHint(QSize(220, 62));
+        item->setSizeHint(QSize(0, index == 1 ? 86 : 70));
         item->setToolTip(QString("%1 (Alt+%2)")
                              .arg(QString::fromUtf8(info.function)).arg(index + 1));
-        stack->addWidget(index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
+        auto* page = index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
                                     : index == 3 ? static_cast<QWidget*>(new DevicePage)
                                     : index == 0 ? static_cast<QWidget*>(
                                                      new AudioImportPage(reference_path, di_path))
@@ -178,7 +201,12 @@ int main(int argc, char* argv[]) {
                                                      new ToneEditorPage(library_path))
                                     : index == 2 ? static_cast<QWidget*>(
                                                      new ComparePage(reference_path, candidate_path))
-                                                 : make_page(info));
+                                                 : make_page(info);
+        auto* scroll = new QScrollArea;
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(page);
+        stack->addWidget(scroll);
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
                      stack, &QStackedWidget::setCurrentIndex);
@@ -198,10 +226,11 @@ int main(int argc, char* argv[]) {
     side_layout->addWidget(navigation, 1);
     splitter->addWidget(sidebar);
     splitter->addWidget(stack);
-    splitter->setSizes({270, 810});
+    splitter->setSizes({225, 875});
     splitter->setChildrenCollapsible(false);
     window.setCentralWidget(splitter);
-    window.resize(1100, 720);
+    window.setMinimumSize(680, 480);
+    window.resize(window_width, window_height);
     window.show();
     if (!screenshot_path.isEmpty()) {
         QTimer::singleShot(700, &app, [&] {

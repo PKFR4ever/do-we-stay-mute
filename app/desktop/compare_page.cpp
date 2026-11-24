@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -208,7 +209,7 @@ PlaybackFiles prepare_files(const QString& target_path, const QString& candidate
 ComparePage::ComparePage(const QString& target_path, const QString& candidate_path, QWidget* parent)
     : QWidget(parent), job_(this), prepare_job_(this) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 38, 40, 32);
+    layout->setContentsMargins(24, 32, 24, 24);
     layout->setSpacing(14);
     auto* heading = new QLabel("nothing sounds right");
     heading->setObjectName("pageHeading");
@@ -245,7 +246,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     mode_->addItem("Same DI performance - aligned comparison");
     mode_->addItem("Different guitar performances - reference profile");
     layout->addWidget(mode_);
-    same_performance_ = new QCheckBox("Both WAVs render the same DI performance through two tones");
+    same_performance_ = new QCheckBox("Both WAVs render the same DI performance\nthrough two tones");
     same_performance_->setAccessibleName("Confirm same performance for aligned comparison");
     layout->addWidget(same_performance_);
     mode_hint_ = new QLabel;
@@ -256,15 +257,15 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     layout->addWidget(compare_button_);
     waveform_ = new WaveformOverview;
     layout->addWidget(waveform_);
-    auto* playback_row = new QHBoxLayout;
+    auto* playback_row = new QGridLayout;
     prepare_button_ = new QPushButton("Prepare level-matched A/B");
     play_target_button_ = new QPushButton("Play target A");
     play_candidate_button_ = new QPushButton("Play candidate B");
     stop_button_ = new QPushButton("Stop");
-    playback_row->addWidget(prepare_button_);
-    playback_row->addWidget(play_target_button_);
-    playback_row->addWidget(play_candidate_button_);
-    playback_row->addWidget(stop_button_);
+    playback_row->addWidget(prepare_button_, 0, 0);
+    playback_row->addWidget(play_target_button_, 0, 1);
+    playback_row->addWidget(play_candidate_button_, 1, 0);
+    playback_row->addWidget(stop_button_, 1, 1);
     layout->addLayout(playback_row);
     result_ = new QPlainTextEdit;
     result_->setReadOnly(true);
