@@ -13,6 +13,7 @@ add_library(dwsm_core STATIC
     core/src/audio/resample.cpp
     core/src/audio/ab_playback.cpp
     core/src/matching/aligned_score.cpp
+    core/src/matching/relative_latency.cpp
     core/src/matching/reference_score.cpp
     core/src/matching/candidate_quality.cpp
     core/src/optimizer/bounded_search.cpp
@@ -72,6 +73,9 @@ target_link_libraries(wav_levels PRIVATE dwsm_core)
 add_executable(aligned_score tools/cli/aligned_score.cpp)
 target_link_libraries(aligned_score PRIVATE dwsm_core)
 
+add_executable(relative_latency tools/cli/relative_latency.cpp)
+target_link_libraries(relative_latency PRIVATE dwsm_core)
+
 add_executable(reference_score tools/cli/reference_score.cpp)
 target_link_libraries(reference_score PRIVATE dwsm_core)
 
@@ -121,6 +125,9 @@ if(BUILD_TESTING)
     add_executable(resample_tests tests/resample_tests.cpp)
     target_link_libraries(resample_tests PRIVATE dwsm_core)
     add_test(NAME resample_tests COMMAND resample_tests)
+    add_executable(relative_latency_tests tests/relative_latency_tests.cpp)
+    target_link_libraries(relative_latency_tests PRIVATE dwsm_core)
+    add_test(NAME relative_latency_tests COMMAND relative_latency_tests)
     add_executable(reference_score_tests tests/reference_score_tests.cpp)
     target_link_libraries(reference_score_tests PRIVATE dwsm_core)
     add_test(NAME reference_score_tests COMMAND reference_score_tests)

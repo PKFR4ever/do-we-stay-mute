@@ -98,6 +98,8 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 
 `build/Debug/wav_split.exe path/to/stereo.wav path/to/new-left.wav path/to/new-right.wav` extracts the exact left and right samples into separate mono PCM16 WAVs. It is useful after a manual `Dry`/`Effect` recording, where the left output is the selected dry channel and the right output is the selected effected channel. It does not infer channel roles from audio, change the source, access hardware, or overwrite output files.
 
+`build/Debug/relative_latency.exe dry.wav wet.wav` estimates the effected channel's **relative envelope lag** from synchronized mono PCM16 recordings of the same take, searching within ±100 ms at roughly 1 ms resolution. It rejects silent, clipped, too-short, mismatched-rate, or ambiguous pairs and reports correlation strength and two-second window agreement alongside the lag. The existing split `Dry`/`Effect` recording yielded an aggregate 96 frames (about 2 ms) at 48 kHz, with three of four windows agreeing within 3 ms. This is an approximate envelope result from one capture, not a fixed device delay, a USB playback-to-capture round-trip, or a verified reamp latency. Different effects and settings can change it.
+
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
 
 The desktop sidebar shows Alt+1 through Alt+5 shortcuts for switching among its five pages; each page item also lists its shortcut in a tooltip.
