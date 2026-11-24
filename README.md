@@ -105,4 +105,6 @@ An engine-neutral search can save its full run after every candidate with `save_
 
 `search_staged` composes up to four validated fixed-chain stages with a total budget of 1000 evaluations. Each stage starts from the previous stage's best preset and changes only its selected unlocked parameters; a synthetic test checks the parameter boundary and improvement. This is an offline engine-neutral building block, not a verified Ampero optimization run.
 
+`search_chains` compares up to eight staged candidate effect chains under one total evaluation budget. It rejects chains absent from the supplied engine capability registry and reports the best candidate across chains. Tests use synthetic model IDs; the Ampero V1.2 registry is still unknown, so this does not select or apply real pedal models.
+
 The desktop accepts `--size WIDTHxHEIGHT` (680x480 to 3840x2160) for window-layout checks. Narrow windows scroll vertically; the WAV reports and library details stack instead of squeezing side by side, and long action rows use a grid. Windows screenshots at 720x600 were inspected for all five pages. A manual keyboard and screen-reader pass remains useful before calling accessibility complete.
