@@ -1,5 +1,9 @@
 #include "app/desktop/audio_sources_dialog.hpp"
 
+#include "dwsm/audio/wav_levels.hpp"
+
+#include <QtConcurrent>
+
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
@@ -15,10 +19,39 @@
 #include <QVBoxLayout>
 
 #include <variant>
+#include <cmath>
+#include <sstream>
 
 namespace {
 QString qtext(const std::string& bytes) { return QString::fromUtf8(bytes.data(), bytes.size()); }
 std::string utf8(const QString& text) { return text.toUtf8().toStdString(); }
+
+QString measure_wav(QByteArray data) {
+    const std::string bytes(data.constData(), static_cast<std::size_t>(data.size()));
+    std::istringstream stream(bytes, std::ios::binary);
+    const auto result = dwsm::audio::analyze_wav_levels(stream);
+    if (const auto* error = std::get_if<dwsm::audio::WavError>(&result))
+        return "Cannot measure WAV: " + QString::fromUtf8(dwsm::audio::describe(*error));
+    if (const auto* error = std::get_if<dwsm::audio::LevelsError>(&result))
+        return "Cannot measure WAV: " + QString::fromUtf8(dwsm::audio::describe(*error));
+    const auto& levels = std::get<dwsm::audio::WavLevels>(result);
+    QStringList lines;
+    lines << QString("%1 s, %2 Hz, %3 channel(s)")
+                 .arg(levels.info.duration_seconds, 0, 'f', 2)
+                 .arg(levels.info.sample_rate).arg(levels.info.channels);
+    for (std::size_t i = 0; i < levels.channels.size(); ++i) {
+        const auto& channel = levels.channels[i];
+        const auto db = [](double value) {
+            return value > 0 ? QString::number(20.0 * std::log10(value), 'f', 2) : QString("-inf");
+        };
+        lines << QString("Channel %1: RMS %2 dBFS, peak %3 dBFS, full-scale samples %4")
+                     .arg(i + 1).arg(db(channel.rms)).arg(db(channel.peak))
+                     .arg(channel.clipped_samples);
+    }
+    lines << "Compare only clips captured with the same DI, routing, and input/output gain. "
+             "These WAV levels do not prove equal perceived loudness.";
+    return lines.join('\n');
+}
 }
 
 AudioSourcesDialog::AudioSourcesDialog(dwsm::services::ToneLibrary& library,
@@ -36,9 +69,11 @@ AudioSourcesDialog::AudioSourcesDialog(dwsm::services::ToneLibrary& library,
     auto* actions = new QHBoxLayout;
     auto* attach_button = new QPushButton("Attach WAV");
     auto* export_button = new QPushButton("Export selected");
+    measure_button_ = new QPushButton("Measure levels");
     auto* remove_button = new QPushButton("Remove selected");
     actions->addWidget(attach_button);
     actions->addWidget(export_button);
+    actions->addWidget(measure_button_);
     actions->addWidget(remove_button);
     actions->addStretch();
     layout->addLayout(actions);
@@ -50,7 +85,12 @@ AudioSourcesDialog::AudioSourcesDialog(dwsm::services::ToneLibrary& library,
     layout->addWidget(buttons);
     connect(attach_button, &QPushButton::clicked, this, [this] { attach(); });
     connect(export_button, &QPushButton::clicked, this, [this] { export_selected(); });
+    connect(measure_button_, &QPushButton::clicked, this, [this] { measure_selected(); });
     connect(remove_button, &QPushButton::clicked, this, [this] { remove_selected(); });
+    connect(&measure_job_, &QFutureWatcher<QString>::finished, this, [this] {
+        status_->setText(measure_job_.result());
+        measure_button_->setEnabled(true);
+    });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     refresh();
 }
@@ -136,6 +176,20 @@ void AudioSourcesDialog::export_selected() {
         return;
     }
     status_->setText("Verified attachment exported without changing the local preset or pedal.");
+}
+
+void AudioSourcesDialog::measure_selected() {
+    const auto id = current_id();
+    if (id.isEmpty() || measure_job_.isRunning()) return;
+    const auto loaded = library_.load_audio(utf8(id));
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&loaded)) {
+        QMessageBox::warning(this, "Measure WAV", qtext(error->message));
+        return;
+    }
+    status_->setText("Measuring the verified WAV on a worker...");
+    measure_button_->setEnabled(false);
+    measure_job_.setFuture(QtConcurrent::run(measure_wav,
+        std::get<dwsm::services::AudioAttachment>(loaded).data));
 }
 
 void AudioSourcesDialog::remove_selected() {

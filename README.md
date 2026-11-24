@@ -32,6 +32,8 @@ The desktop library's **Setlists** dialog creates a rehearsal list, adds song se
 
 SQLite schema v3 and the library's **Audio sources** dialog store reference, DI, or candidate WAV attachments with notes inside the local database. Import validates the WAV and a 64 MiB limit; export verifies its SHA-256 and refuses to overwrite an existing file. Removing an attachment requires confirmation. The actual audio bytes survive closing and reopening the library and a portable backup.
 
+For an attached PCM16 WAV, **Measure levels** reports each channel's RMS and peak in dBFS plus full-scale sample counts. The numeric analysis runs on a worker after the attachment's size and SHA-256 are checked. Compare preset levels only when the recordings used the same DI, routing, and gain settings; digital RMS alone does not establish equal perceived loudness or a safe hardware output level.
+
 The desktop library's **Compare revisions** action shows changed JSON paths and exact before/after values for two local snapshots, including raw integer parameter strings. This is a content diff; audio A/B still requires two rendered WAVs and is not inferred from preset values.
 
 `build/Debug/library_cli.exe` exposes this local library without a GUI. For example:
