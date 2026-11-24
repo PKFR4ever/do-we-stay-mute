@@ -236,6 +236,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
         edit->setReadOnly(true);
         edit->setAccessibleName(label);
         choose = new QPushButton("Choose WAV");
+        choose->setAccessibleName("Choose " + label + " WAV");
         row->addWidget(title);
         row->addWidget(edit);
         row->addWidget(choose);
@@ -276,6 +277,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     layout->addLayout(playback_row);
     result_ = new QPlainTextEdit;
     result_->setReadOnly(true);
+    result_->setTabChangesFocus(true);
     result_->setAccessibleName("Audio comparison result");
     result_->setPlainText("Choose two mono PCM16 WAVs and select their comparison mode.");
     layout->addWidget(result_, 1);

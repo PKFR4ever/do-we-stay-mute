@@ -76,6 +76,7 @@ DevicePage::DevicePage(dwsm::services::DiagnosticLog* log, QWidget* parent)
     status_->setWordWrap(true);
     details_ = new QPlainTextEdit;
     details_->setReadOnly(true);
+    details_->setTabChangesFocus(true);
     details_->setAccessibleName("Ampero One endpoint inventory");
     refresh_button_ = new QPushButton("Refresh endpoint inventory");
     auto* button_row = new QHBoxLayout;

@@ -65,9 +65,13 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
 
     auto* form = new QFormLayout;
     name_ = new QLineEdit;
+    name_->setAccessibleName("Local preset name");
     tags_ = new QLineEdit;
+    tags_->setAccessibleName("Local preset tags");
     tags_->setPlaceholderText("comma-separated local tags");
     notes_ = new QPlainTextEdit;
+    notes_->setAccessibleName("Local preset notes");
+    notes_->setTabChangesFocus(true);
     notes_->setMaximumHeight(110);
     form->addRow("Name", name_);
     form->addRow("Tags", tags_);

@@ -14,6 +14,6 @@ The [23-test CTest suite](../CMakeLists.txt) passed on Windows Debug after the o
 
 ## Next evidence that does not require a guitar
 
-With Ampero Editor connected, run the existing `midi_capture --seconds 20 --arm` probe in a local terminal and change only a harmless selection in the official editor during its `LISTENING NOW` interval. This receive-only tool may see device-to-host traffic; zero events would not rule out host-to-device commands. Keep any trace private until its contents are reviewed. A manual keyboard and screen-reader pass on the desktop UI can also be done without a guitar. Neither observation is available from the current native computer-control connection, so this audit does not mark them complete.
+With Ampero Editor connected, the user ran `midi_capture --seconds 20 --arm` locally and switched among several presets during `LISTENING NOW`. It received zero device-to-host events; both WinMM ports still opened afterward. This does not rule out host-to-device commands or another transport. The desktop's automated accessibility audit passed for 37 named controls and 42 Tab transitions, while a human keyboard pass and actual screen-reader speech remain open because native computer control was unavailable and the user did not enable Narrator.
 
 Real tone matching, device synchronization and rehearsal acceptance still require the physical pedal route, verified V1.2 commands and user listening. No firmware update or device write was performed by this offline work.

@@ -156,6 +156,9 @@ if(BUILD_TESTING)
     add_test(NAME cli_version COMMAND dwsm_info --version)
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION "do we stay mute 0\\.1\\.0")
     if(WIN32)
+        add_test(NAME desktop_accessibility_audit COMMAND dwsm_desktop
+                 --library ${CMAKE_CURRENT_BINARY_DIR}/accessibility-audit.sqlite
+                 --accessibility-audit)
         add_test(NAME device_probe_help COMMAND device_probe --help)
         set_tests_properties(device_probe_help PROPERTIES PASS_REGULAR_EXPRESSION "read-only")
         add_test(NAME midi_capture_help COMMAND midi_capture --help)

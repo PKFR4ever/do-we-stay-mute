@@ -71,6 +71,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     list_->setAccessibleName("Saved local presets");
     detail_ = new QPlainTextEdit;
     detail_->setReadOnly(true);
+    detail_->setTabChangesFocus(true);
     detail_->setPlaceholderText("Choose a local preset to see its JSON snapshot.");
     detail_->setAccessibleName("Selected preset JSON");
     contents_->addWidget(list_);
@@ -328,6 +329,7 @@ void LibraryPage::edit_json() {
     auto* hint = new QLabel("This saves a new local revision. No device slot is changed.");
     auto* editor = new QPlainTextEdit(detail_->toPlainText());
     editor->setAccessibleName("Edit local preset JSON");
+    editor->setTabChangesFocus(true);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     layout->addWidget(hint);
     layout->addWidget(editor, 1);
@@ -473,6 +475,7 @@ void LibraryPage::compare_revisions() {
     auto* hint = new QLabel("Local content differences; no device comparison or audio A/B occurs.");
     auto* details = new QPlainTextEdit(lines.join('\n'));
     details->setReadOnly(true);
+    details->setTabChangesFocus(true);
     details->setAccessibleName("Preset revision differences");
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
     layout->addWidget(hint);

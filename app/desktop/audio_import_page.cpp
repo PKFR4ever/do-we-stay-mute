@@ -89,6 +89,7 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     auto* reference_row = new QVBoxLayout;
     reference_path_ = new QLineEdit;
     reference_path_->setReadOnly(true);
+    reference_path_->setAccessibleName("Selected reference guitar WAV path");
     reference_path_->setPlaceholderText("Reference guitar WAV");
     reference_button_ = new QPushButton("Choose reference");
     reference_row->addWidget(reference_path_);
@@ -97,6 +98,7 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     auto* di_row = new QVBoxLayout;
     di_path_ = new QLineEdit;
     di_path_->setReadOnly(true);
+    di_path_->setAccessibleName("Selected clean DI WAV path");
     di_path_->setPlaceholderText("Clean DI WAV");
     di_button_ = new QPushButton("Choose DI");
     di_row->addWidget(di_path_);
@@ -106,9 +108,11 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     reports_ = new QSplitter(Qt::Horizontal);
     reference_report_ = new QPlainTextEdit;
     reference_report_->setReadOnly(true);
+    reference_report_->setTabChangesFocus(true);
     reference_report_->setAccessibleName("Reference WAV inspection");
     di_report_ = new QPlainTextEdit;
     di_report_->setReadOnly(true);
+    di_report_->setTabChangesFocus(true);
     di_report_->setAccessibleName("DI WAV inspection");
     reports_->addWidget(reference_report_);
     reports_->addWidget(di_report_);

@@ -6,13 +6,20 @@
 #include "services/session/diagnostic_log.hpp"
 
 #include <QApplication>
+#include <QAccessible>
 #include <QActionGroup>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QFrame>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
@@ -114,6 +121,83 @@ void apply_style(QApplication& app, int text_scale) {
     app.setStyleSheet(style);
 }
 
+int audit_accessibility(QApplication& app, QMainWindow& window,
+                        QListWidget& navigation, QStackedWidget& stack) {
+    int issues = 0;
+    int checked = 0;
+    for (int page = 0; page < navigation.count(); ++page) {
+        navigation.setCurrentRow(page);
+        app.processEvents();
+        for (auto* widget : window.findChildren<QWidget*>()) {
+            if (!widget->isVisible() || !widget->isEnabled()) continue;
+            const bool control = qobject_cast<QLineEdit*>(widget) ||
+                                 qobject_cast<QPlainTextEdit*>(widget) ||
+                                 qobject_cast<QComboBox*>(widget) ||
+                                 qobject_cast<QListWidget*>(widget) ||
+                                 qobject_cast<QCheckBox*>(widget) ||
+                                 qobject_cast<QPushButton*>(widget);
+            if (!control) continue;
+            ++checked;
+            auto* accessible = QAccessible::queryAccessibleInterface(widget);
+            if (!accessible || accessible->text(QAccessible::Name).trimmed().isEmpty()) {
+                std::cerr << "Page " << page + 1 << ": unnamed "
+                          << widget->metaObject()->className() << "\n";
+                ++issues;
+            }
+        }
+    }
+    navigation.setFocus();
+    for (int page = 0; page < navigation.count(); ++page) {
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_1 + page, Qt::AltModifier);
+        QKeyEvent release(QEvent::KeyRelease, Qt::Key_1 + page, Qt::AltModifier);
+        QCoreApplication::sendEvent(&navigation, &press);
+        QCoreApplication::sendEvent(&navigation, &release);
+        app.processEvents();
+        if (navigation.currentRow() != page || stack.currentIndex() != page) {
+            std::cerr << "Alt+" << page + 1 << " did not select page " << page + 1 << "\n";
+            ++issues;
+        }
+    }
+    int tab_steps = 0;
+    for (int page = 0; page < navigation.count(); ++page) {
+        navigation.setCurrentRow(page);
+        navigation.setFocus();
+        bool returned_to_navigation = false;
+        for (int step = 0; step < 80; ++step) {
+            auto* before = app.focusWidget();
+            if (!before) {
+                std::cerr << "Page " << page + 1 << ": no keyboard focus\n";
+                ++issues;
+                break;
+            }
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+            QKeyEvent release(QEvent::KeyRelease, Qt::Key_Tab, Qt::NoModifier);
+            QCoreApplication::sendEvent(before, &press);
+            QCoreApplication::sendEvent(before, &release);
+            app.processEvents();
+            auto* after = app.focusWidget();
+            if (!after || after == before || !after->isVisible()) {
+                std::cerr << "Page " << page + 1 << ": Tab focus did not advance visibly\n";
+                ++issues;
+                break;
+            }
+            ++tab_steps;
+            if (after == &navigation) {
+                returned_to_navigation = true;
+                break;
+            }
+        }
+        if (!returned_to_navigation) {
+            std::cerr << "Page " << page + 1 << ": Tab did not return to navigation\n";
+            ++issues;
+        }
+    }
+    std::cout << "Accessibility audit: " << checked << " named visible controls across "
+              << navigation.count() << " pages, " << tab_steps
+              << " Tab transitions; " << issues << " issue(s).\n";
+    return issues ? 1 : 0;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -121,6 +205,7 @@ int main(int argc, char* argv[]) {
     app.setApplicationName("do we stay mute");
     QString library_path;
     QString screenshot_path;
+    bool accessibility_audit = false;
     QString reference_path;
     QString di_path;
     QString candidate_path;
@@ -134,6 +219,8 @@ int main(int argc, char* argv[]) {
             library_path = arguments[++index];
         } else if (arguments[index] == "--screenshot" && index + 1 < arguments.size()) {
             screenshot_path = arguments[++index];
+        } else if (arguments[index] == "--accessibility-audit") {
+            accessibility_audit = true;
         } else if (arguments[index] == "--reference" && index + 1 < arguments.size()) {
             reference_path = arguments[++index];
         } else if (arguments[index] == "--di" && index + 1 < arguments.size()) {
@@ -171,7 +258,7 @@ int main(int argc, char* argv[]) {
                          "[--reference <ref.wav>] [--di <clean.wav>] "
                          "[--candidate <wet.wav>] "
                          "[--page 0..4] [--size WIDTHxHEIGHT] [--text-scale 100|125|150] "
-                         "[--screenshot <image.png>]\n";
+                         "[--screenshot <image.png>] [--accessibility-audit]\n";
             return 2;
         }
     }
@@ -270,6 +357,9 @@ int main(int argc, char* argv[]) {
     window.setMinimumSize(680, 480);
     window.resize(window_width, window_height);
     window.show();
+    if (accessibility_audit) {
+        QTimer::singleShot(0, &app, [&] { app.exit(audit_accessibility(app, window, *navigation, *stack)); });
+    }
     if (!screenshot_path.isEmpty()) {
         QTimer::singleShot(700, &app, [&] {
             if (!window.grab().save(screenshot_path)) app.exit(1);

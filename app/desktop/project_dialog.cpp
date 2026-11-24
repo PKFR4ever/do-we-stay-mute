@@ -97,7 +97,10 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
 
     auto* form = new QFormLayout;
     name_ = new QLineEdit;
+    name_->setAccessibleName("Tone project name");
     notes_ = new QPlainTextEdit;
+    notes_->setAccessibleName("Tone project notes");
+    notes_->setTabChangesFocus(true);
     notes_->setMaximumHeight(90);
     reference_ = new QComboBox;
     di_ = new QComboBox;
