@@ -4,6 +4,8 @@
 
 A personal guitar tone workstation for the Hotone Ampero One. The project is in the M0 hardware-verification stage described in [ROADMAP.md](ROADMAP.md), with product and architecture details in [DESIGNE.md](DESIGNE.md).
 
+See [implementation status](docs/IMPLEMENTATION_STATUS.md) for which milestone pieces are working locally and which still need real-device verification.
+
 ## Build (Windows)
 
 Requires CMake 3.20+, a C++20 compiler, and Qt 6.7+ Core, Sql (with the QSQLITE driver), Widgets, and Concurrent. Set `CMAKE_PREFIX_PATH` to the installed Qt 6 prefix if CMake cannot find it. On this development PC, the tested prefix is `D:/ziqian/LibPack-1.0.0-v3.0.0-Release`. From a developer shell:
