@@ -12,6 +12,8 @@ struct ReferenceScore {
     double dynamics_distance_db{}; // difference in active-window level spread and crest factor
     double onset_distance_hz{};   // difference in detected attack density; performance dependent
     double level_difference_db{}; // candidate full-clip RMS minus reference full-clip RMS
+    double reference_dynamics_db{};
+    double candidate_dynamics_db{};
     std::array<double, 8> reference_bands{};
     std::array<double, 8> candidate_bands{};
 };

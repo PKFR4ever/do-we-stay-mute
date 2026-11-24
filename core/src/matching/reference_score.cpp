@@ -149,7 +149,8 @@ ReferenceResult score_reference(const audio::MonoClip& reference,
                                   std::log(b.bands[i] + floor_energy));
     return ReferenceScore{band_distance / 8.0, std::abs(a.dynamics_db - b.dynamics_db),
                           std::abs(a.onset_hz - b.onset_hz),
-                          20.0 * std::log10(b.rms / a.rms), a.bands, b.bands};
+                          20.0 * std::log10(b.rms / a.rms),
+                          a.dynamics_db, b.dynamics_db, a.bands, b.bands};
 }
 
 const char* describe(ReferenceError error) noexcept {

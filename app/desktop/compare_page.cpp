@@ -4,6 +4,7 @@
 #include "dwsm/audio/ab_playback.hpp"
 #include "dwsm/matching/aligned_score.hpp"
 #include "dwsm/matching/reference_score.hpp"
+#include "dwsm/matching/candidate_quality.hpp"
 
 #include <QtConcurrent>
 #include <QCheckBox>
@@ -148,6 +149,11 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
         lines << QString("Attack-density distance: %1 /s").arg(result.onset_distance_hz, 0, 'f', 3);
         lines << QString("Candidate RMS level: %1 dB relative to reference")
                      .arg(result.level_difference_db, 0, 'f', 2);
+        const auto quality = dwsm::matching::assess_candidate_quality(result);
+        if (quality.much_quieter)
+            lines << "Review candidate: its RMS is more than 12 dB below the reference; a low spectral distance alone is misleading.";
+        if (quality.much_less_dynamic)
+            lines << "Review candidate: its active-window dynamics are more than 6 dB below the reference; listen for overcompression.";
         lines << "" << "Lower component distances are closer; no calibrated similarity percentage.";
         lines << "Pitch, riff, pickup, overdubs, vocals/drums, and stereo production can change these estimates.";
         return with_overview(lines.join('\n'), true, target_clip, candidate_clip);

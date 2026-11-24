@@ -13,6 +13,7 @@ add_library(dwsm_core STATIC
     core/src/audio/ab_playback.cpp
     core/src/matching/aligned_score.cpp
     core/src/matching/reference_score.cpp
+    core/src/matching/candidate_quality.cpp
     core/src/optimizer/bounded_search.cpp
     core/src/optimizer/staged_search.cpp
     core/src/optimizer/chain_search.cpp
@@ -117,6 +118,9 @@ if(BUILD_TESTING)
     add_executable(reference_score_tests tests/reference_score_tests.cpp)
     target_link_libraries(reference_score_tests PRIVATE dwsm_core)
     add_test(NAME reference_score_tests COMMAND reference_score_tests)
+    add_executable(candidate_quality_tests tests/candidate_quality_tests.cpp)
+    target_link_libraries(candidate_quality_tests PRIVATE dwsm_core)
+    add_test(NAME candidate_quality_tests COMMAND candidate_quality_tests)
     add_executable(bounded_search_tests tests/bounded_search_tests.cpp)
     target_link_libraries(bounded_search_tests PRIVATE dwsm_core)
     add_test(NAME bounded_search_tests COMMAND bounded_search_tests)

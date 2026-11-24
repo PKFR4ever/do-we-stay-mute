@@ -3,6 +3,7 @@
 #include "dwsm/audio/mono_clip.hpp"
 #include "dwsm/matching/aligned_score.hpp"
 #include "dwsm/matching/reference_score.hpp"
+#include "dwsm/matching/candidate_quality.hpp"
 
 #include <QtConcurrent>
 
@@ -46,6 +47,7 @@ ProjectScoreResult score_attached(dwsm::services::CandidateRecord record,
         return {{}, "Candidate WAV: " + QString::fromUtf8(dwsm::audio::describe(*error))};
     const auto& target_clip = std::get<dwsm::audio::MonoClip>(reference);
     const auto& candidate_clip = std::get<dwsm::audio::MonoClip>(candidate);
+    QStringList warnings;
     if (record.metric_profile == "aligned") {
         const auto scored = dwsm::matching::score_aligned(target_clip, candidate_clip);
         if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&scored))
@@ -54,6 +56,8 @@ ProjectScoreResult score_attached(dwsm::services::CandidateRecord record,
         record.spectral_distance = value.spectral_loss;
         record.dynamics_distance = value.envelope_loss;
         record.level_difference_db = value.level_difference_db;
+        if (value.level_difference_db < -12.0)
+            warnings << "candidate is more than 12 dB quieter";
     } else {
         const auto scored = dwsm::matching::score_reference(target_clip, candidate_clip);
         if (const auto* error = std::get_if<dwsm::matching::ReferenceError>(&scored))
@@ -63,8 +67,11 @@ ProjectScoreResult score_attached(dwsm::services::CandidateRecord record,
         record.dynamics_distance = value.dynamics_distance_db;
         record.level_difference_db = value.level_difference_db;
         record.attack_distance = value.onset_distance_hz;
+        const auto quality = dwsm::matching::assess_candidate_quality(value);
+        if (quality.much_quieter) warnings << "candidate is more than 12 dB quieter";
+        if (quality.much_less_dynamic) warnings << "candidate has much less dynamics";
     }
-    return {std::move(record), {}};
+    return {std::move(record), {}, warnings.join("; ")};
 }
 }
 
@@ -162,7 +169,11 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
             project_.candidates = project->candidates;
             refresh_history(qtext(result.candidate.id));
         }
-        status_->setText("Offline score and exact local revision saved. Audition before choosing keep or retry.");
+        status_->setText("Offline score and exact local revision saved. " +
+                         (result.warning.isEmpty()
+                              ? QString("Audition before choosing keep or retry.")
+                              : QString("Review quality: %1. Audition before choosing.")
+                                    .arg(result.warning)));
     });
     connect(save_button_, &QPushButton::clicked, this, [this] { save(); });
     connect(name_, &QLineEdit::textChanged, this, [this] { mark_dirty(); });

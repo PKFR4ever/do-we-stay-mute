@@ -15,6 +15,7 @@ class QPushButton;
 struct ProjectScoreResult {
     dwsm::services::CandidateRecord candidate;
     QString error;
+    QString warning;
 };
 
 class ProjectDialog final : public QDialog {
