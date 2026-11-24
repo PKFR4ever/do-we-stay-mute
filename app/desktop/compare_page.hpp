@@ -5,16 +5,25 @@
 #include <QTemporaryDir>
 #include <QWidget>
 
+#include <vector>
+
 class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class WaveformOverview;
+
+struct WaveformBucket { float minimum{}; float maximum{}; };
 
 struct ComparisonReport {
     QString text;
     bool valid{};
+    std::vector<WaveformBucket> target_wave;
+    std::vector<WaveformBucket> candidate_wave;
+    double target_seconds{};
+    double candidate_seconds{};
 };
 
 struct PlaybackFiles {
@@ -56,5 +65,6 @@ private:
     QPushButton* play_candidate_button_{};
     QPushButton* stop_button_{};
     QPlainTextEdit* result_{};
+    WaveformOverview* waveform_{};
     QLabel* status_{};
 };

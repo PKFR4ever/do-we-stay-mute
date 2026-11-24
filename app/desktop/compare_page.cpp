@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -19,6 +20,9 @@
 #include <filesystem>
 #include <fstream>
 #include <variant>
+#include <algorithm>
+#include <cstddef>
+#include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -26,7 +30,95 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+class WaveformOverview final : public QWidget {
+public:
+    explicit WaveformOverview(QWidget* parent = nullptr) : QWidget(parent) {
+        setFixedHeight(118);
+        setAccessibleName("Target and candidate waveform overview");
+    }
+    void show_report(const ComparisonReport& report) {
+        target_ = report.target_wave;
+        candidate_ = report.candidate_wave;
+        target_seconds_ = report.target_seconds;
+        candidate_seconds_ = report.candidate_seconds;
+        update();
+    }
+    void clear() {
+        target_.clear();
+        candidate_.clear();
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor("#1d1d20"));
+        painter.setPen(QColor("#55565c"));
+        painter.drawRect(rect().adjusted(0, 0, -1, -1));
+        auto draw_wave = [&](const std::vector<WaveformBucket>& buckets, int top,
+                             const QString& label, double seconds, const QColor& color) {
+            painter.setPen(QColor("#d9d4cb"));
+            painter.drawText(QRect(12, top, width() - 24, 16), Qt::AlignLeft | Qt::AlignVCenter,
+                             label + "  " + QString::number(seconds, 'f', 2) + " s");
+            const QRect area(12, top + 17, width() - 24, 29);
+            painter.setPen(QColor("#45464b"));
+            painter.drawLine(area.left(), area.center().y(), area.right(), area.center().y());
+            if (buckets.empty() || area.width() <= 0) return;
+            painter.setPen(color);
+            const float half_height = area.height() / 2.0f;
+            for (int x = 0; x < area.width(); ++x) {
+                const auto index = std::min<std::size_t>(buckets.size() - 1,
+                    static_cast<std::size_t>(x) * buckets.size() /
+                        static_cast<std::size_t>(area.width()));
+                const auto& bucket = buckets[index];
+                const int y1 = area.center().y() - static_cast<int>(bucket.maximum * half_height);
+                const int y2 = area.center().y() - static_cast<int>(bucket.minimum * half_height);
+                painter.drawLine(area.left() + x, y1, area.left() + x, y2);
+            }
+        };
+        if (target_.empty() || candidate_.empty()) {
+            painter.setPen(QColor("#aaa9a6"));
+            painter.drawText(rect(), Qt::AlignCenter,
+                             "Compare two WAVs to inspect their waveform overview.");
+            return;
+        }
+        draw_wave(target_, 8, "Target / reference", target_seconds_, QColor("#d7d0c4"));
+        draw_wave(candidate_, 62, "Candidate wet", candidate_seconds_, QColor("#8cafc6"));
+    }
+private:
+    std::vector<WaveformBucket> target_;
+    std::vector<WaveformBucket> candidate_;
+    double target_seconds_{};
+    double candidate_seconds_{};
+};
+
 namespace {
+
+std::vector<WaveformBucket> overview(const dwsm::audio::MonoClip& clip) {
+    constexpr std::size_t bins = 512;
+    std::vector<WaveformBucket> result;
+    result.reserve(bins);
+    for (std::size_t i = 0; i < bins; ++i) {
+        const std::size_t begin = i * clip.samples.size() / bins;
+        const std::size_t end = (i + 1) * clip.samples.size() / bins;
+        if (begin == end) {
+            result.push_back({0, 0});
+            continue;
+        }
+        const auto [lowest, highest] = std::minmax_element(
+            clip.samples.begin() + static_cast<std::ptrdiff_t>(begin),
+            clip.samples.begin() + static_cast<std::ptrdiff_t>(end));
+        result.push_back({*lowest, *highest});
+    }
+    return result;
+}
+
+ComparisonReport with_overview(QString text, bool valid,
+                               const dwsm::audio::MonoClip& target,
+                               const dwsm::audio::MonoClip& candidate) {
+    return {std::move(text), valid, overview(target), overview(candidate),
+            static_cast<double>(target.samples.size()) / target.sample_rate,
+            static_cast<double>(candidate.samples.size()) / candidate.sample_rate};
+}
 
 ComparisonReport compare_files(const QString& target_path, const QString& candidate_path,
                                bool aligned_mode) {
@@ -39,11 +131,14 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
         return {"Target: " + QString::fromUtf8(dwsm::audio::describe(*error)), false};
     if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&candidate))
         return {"Candidate: " + QString::fromUtf8(dwsm::audio::describe(*error)), false};
+    const auto& target_clip = std::get<dwsm::audio::MonoClip>(target);
+    const auto& candidate_clip = std::get<dwsm::audio::MonoClip>(candidate);
     if (!aligned_mode) {
-        const auto score = dwsm::matching::score_reference(
-            std::get<dwsm::audio::MonoClip>(target), std::get<dwsm::audio::MonoClip>(candidate));
+        const auto score = dwsm::matching::score_reference(target_clip, candidate_clip);
         if (const auto* error = std::get_if<dwsm::matching::ReferenceError>(&score))
-            return {"Cannot score: " + QString::fromUtf8(dwsm::matching::describe(*error)), false};
+            return with_overview("Cannot score: " +
+                                 QString::fromUtf8(dwsm::matching::describe(*error)),
+                                 false, target_clip, candidate_clip);
         const auto& result = std::get<dwsm::matching::ReferenceScore>(score);
         QStringList lines;
         lines << "Reference profile: unrelated guitar performances";
@@ -54,14 +149,15 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
                      .arg(result.level_difference_db, 0, 'f', 2);
         lines << "" << "Lower component distances are closer; no calibrated similarity percentage.";
         lines << "Pitch, riff, pickup, production, and other instruments can change these estimates.";
-        return {lines.join('\n'), true};
+        return with_overview(lines.join('\n'), true, target_clip, candidate_clip);
     }
-    const auto score = dwsm::matching::score_aligned(std::get<dwsm::audio::MonoClip>(target),
-                                                     std::get<dwsm::audio::MonoClip>(candidate));
+    const auto score = dwsm::matching::score_aligned(target_clip, candidate_clip);
     if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&score))
-        return {"Cannot score: " + QString::fromUtf8(dwsm::matching::describe(*error)), false};
+        return with_overview("Cannot score: " +
+                             QString::fromUtf8(dwsm::matching::describe(*error)),
+                             false, target_clip, candidate_clip);
     const auto result = std::get<dwsm::matching::AlignedScore>(score);
-    const auto rate = std::get<dwsm::audio::MonoClip>(target).sample_rate;
+    const auto rate = target_clip.sample_rate;
     QStringList lines;
     lines << QString("Candidate lag: %1 ms (%2 frames)")
                  .arg(1000.0 * result.candidate_lag_frames / rate, 0, 'f', 1)
@@ -72,7 +168,7 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
     lines << QString("Candidate RMS level: %1 dB relative to target")
                  .arg(result.level_difference_db, 0, 'f', 2);
     lines << "" << "Lower component distances are closer. This is not a similarity percentage.";
-    return {lines.join('\n'), true};
+    return with_overview(lines.join('\n'), true, target_clip, candidate_clip);
 }
 
 PlaybackFiles prepare_files(const QString& target_path, const QString& candidate_path,
@@ -158,6 +254,8 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     layout->addWidget(mode_hint_);
     compare_button_ = new QPushButton("Compare offline");
     layout->addWidget(compare_button_);
+    waveform_ = new WaveformOverview;
+    layout->addWidget(waveform_);
     auto* playback_row = new QHBoxLayout;
     prepare_button_ = new QPushButton("Prepare level-matched A/B");
     play_target_button_ = new QPushButton("Play target A");
@@ -210,6 +308,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     connect(&job_, &QFutureWatcher<ComparisonReport>::finished, this, [this] {
         const auto report = job_.result();
         result_->setPlainText(report.text);
+        waveform_->show_report(report);
         status_->setText(report.valid ? "Comparison complete. Device state was not changed."
                                       : "Comparison rejected. Check the WAVs and routing.");
         update_controls();
@@ -267,6 +366,7 @@ void ComparePage::prepare_playback() {
 void ComparePage::invalidate_playback() {
     PlaySoundW(nullptr, nullptr, 0);
     prepared_ = {};
+    waveform_->clear();
     update_controls();
 }
 
