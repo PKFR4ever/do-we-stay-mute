@@ -219,6 +219,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     layout->setSpacing(14);
     auto* heading = new QLabel("nothing sounds right");
     heading->setObjectName("pageHeading");
+    heading->setWordWrap(true);
     auto* function = new QLabel("optimize / compare · offline audio profiles");
     function->setObjectName("pageFunction");
     auto* subtitle = new QLabel("one more try.");
@@ -229,14 +230,14 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
 
     auto add_file_row = [this, layout](const QString& label, const QString& initial,
                                         QLineEdit*& edit, QPushButton*& choose) {
-        auto* row = new QHBoxLayout;
+        auto* row = new QVBoxLayout;
         auto* title = new QLabel(label);
         edit = new QLineEdit(initial);
         edit->setReadOnly(true);
         edit->setAccessibleName(label);
         choose = new QPushButton("Choose WAV");
         row->addWidget(title);
-        row->addWidget(edit, 1);
+        row->addWidget(edit);
         row->addWidget(choose);
         layout->addLayout(row);
         connect(choose, &QPushButton::clicked, this, [this, edit, label] {
@@ -249,8 +250,8 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     add_file_row("Candidate wet", candidate_path, candidate_path_, choose_candidate_);
     mode_ = new QComboBox;
     mode_->setAccessibleName("Comparison mode");
-    mode_->addItem("Same DI performance - aligned comparison");
-    mode_->addItem("Different guitar performances - reference profile");
+    mode_->addItem("Same DI - aligned");
+    mode_->addItem("Different takes - reference");
     layout->addWidget(mode_);
     same_performance_ = new QCheckBox("Both WAVs render the same DI performance\nthrough two tones");
     same_performance_->setAccessibleName("Confirm same performance for aligned comparison");

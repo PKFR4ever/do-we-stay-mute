@@ -7,6 +7,7 @@
 #include "services/preset_json/preset_diff.hpp"
 
 #include <QtConcurrent>
+#include <QBoxLayout>
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -38,10 +39,11 @@ std::string utf8(const QString& text) { return text.toUtf8().toStdString(); }
 LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     : QWidget(parent), database_path_(database_path), backup_job_(this) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 38, 40, 32);
+    layout->setContentsMargins(24, 32, 24, 24);
     layout->setSpacing(12);
     auto* heading = new QLabel("our sound is still here");
     heading->setObjectName("pageHeading");
+    heading->setWordWrap(true);
     auto* function = new QLabel("library · local only");
     function->setObjectName("pageFunction");
     auto* subtitle = new QLabel("a place for everything we didn't want to lose.");
@@ -50,7 +52,8 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     layout->addWidget(function);
     layout->addWidget(subtitle);
 
-    auto* filters = new QHBoxLayout;
+    auto* filters = new QBoxLayout(QBoxLayout::TopToBottom);
+    filters_layout_ = filters;
     search_ = new QLineEdit;
     search_->setPlaceholderText("Search name, notes, tags");
     search_->setAccessibleName("Search local presets");
@@ -58,8 +61,8 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     tag_->setPlaceholderText("Tag");
     tag_->setAccessibleName("Filter by tag");
     favorites_ = new QCheckBox("Favorites");
-    filters->addWidget(search_, 2);
-    filters->addWidget(tag_, 1);
+    filters->addWidget(search_);
+    filters->addWidget(tag_);
     filters->addWidget(favorites_);
     layout->addLayout(filters);
 
@@ -77,6 +80,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     layout->addWidget(contents_, 1);
 
     auto* actions = new QGridLayout;
+    actions_layout_ = actions;
     auto* new_button = new QPushButton("New local preset");
     auto* import_button = new QPushButton("Import JSON");
     auto* refresh_button = new QPushButton("Refresh");
@@ -84,25 +88,30 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     duplicate_button_ = new QPushButton("Duplicate");
     favorite_button_ = new QPushButton("Favorite");
     restore_button_ = new QPushButton("Restore revision");
+    action_buttons_ = {new_button, import_button, refresh_button, edit_button_,
+                       duplicate_button_, favorite_button_, restore_button_};
     actions->addWidget(new_button, 0, 0);
-    actions->addWidget(import_button, 0, 1);
-    actions->addWidget(refresh_button, 1, 0);
-    actions->addWidget(edit_button_, 1, 1);
-    actions->addWidget(duplicate_button_, 2, 0);
-    actions->addWidget(favorite_button_, 2, 1);
-    actions->addWidget(restore_button_, 3, 0);
+    actions->addWidget(import_button, 1, 0);
+    actions->addWidget(refresh_button, 2, 0);
+    actions->addWidget(edit_button_, 3, 0);
+    actions->addWidget(duplicate_button_, 4, 0);
+    actions->addWidget(favorite_button_, 5, 0);
+    actions->addWidget(restore_button_, 6, 0);
     layout->addLayout(actions);
     auto* utilities = new QGridLayout;
+    utilities_layout_ = utilities;
     auto* setlists_button = new QPushButton("Rehearsal setlists");
     backup_button_ = new QPushButton("Export library backup");
     auto* diff_button = new QPushButton("Compare revisions");
     auto* audio_button = new QPushButton("Audio sources");
     auto* projects_button = new QPushButton("Tone projects");
+    utility_buttons_ = {setlists_button, diff_button, audio_button, projects_button,
+                        backup_button_};
     utilities->addWidget(setlists_button, 0, 0);
-    utilities->addWidget(diff_button, 0, 1);
-    utilities->addWidget(audio_button, 1, 0);
-    utilities->addWidget(projects_button, 1, 1);
-    utilities->addWidget(backup_button_, 2, 0);
+    utilities->addWidget(diff_button, 1, 0);
+    utilities->addWidget(audio_button, 2, 0);
+    utilities->addWidget(projects_button, 3, 0);
+    utilities->addWidget(backup_button_, 4, 0);
     layout->addLayout(utilities);
     status_ = new QLabel("Local database only. Device slot sync is unavailable on this build.");
     status_->setObjectName("sidebarNote");
@@ -166,11 +175,29 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
 
 void LibraryPage::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
+    set_compact_layout(width() < 800);
     const auto orientation = width() < 700 ? Qt::Vertical : Qt::Horizontal;
     if (contents_->orientation() != orientation) {
         contents_->setOrientation(orientation);
         contents_->setSizes({1, 1});
     }
+}
+
+void LibraryPage::set_compact_layout(bool compact) {
+    if (compact == compact_layout_) return;
+    compact_layout_ = compact;
+    filters_layout_->setDirection(compact ? QBoxLayout::TopToBottom
+                                           : QBoxLayout::LeftToRight);
+    for (auto* button : action_buttons_) actions_layout_->removeWidget(button);
+    for (auto* button : utility_buttons_) utilities_layout_->removeWidget(button);
+    for (int index = 0; index < static_cast<int>(action_buttons_.size()); ++index)
+        actions_layout_->addWidget(action_buttons_[index],
+                                   compact ? index : index / 2,
+                                   compact ? 0 : index % 2);
+    for (int index = 0; index < static_cast<int>(utility_buttons_.size()); ++index)
+        utilities_layout_->addWidget(utility_buttons_[index],
+                                     compact ? index : index / 2,
+                                     compact ? 0 : index % 2);
 }
 
 QString LibraryPage::current_id() const {

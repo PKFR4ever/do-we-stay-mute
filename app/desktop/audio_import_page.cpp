@@ -73,10 +73,11 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
                                  QWidget* parent)
     : QWidget(parent), reference_job_(this), di_job_(this) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 38, 40, 32);
+    layout->setContentsMargins(24, 32, 24, 24);
     layout->setSpacing(12);
     auto* heading = new QLabel("almost the same sound");
     heading->setObjectName("pageHeading");
+    heading->setWordWrap(true);
     auto* function = new QLabel("tone match · audio preflight");
     function->setObjectName("pageFunction");
     auto* subtitle = new QLabel("find the sound you almost remember.");
@@ -85,20 +86,20 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     layout->addWidget(function);
     layout->addWidget(subtitle);
 
-    auto* reference_row = new QHBoxLayout;
+    auto* reference_row = new QVBoxLayout;
     reference_path_ = new QLineEdit;
     reference_path_->setReadOnly(true);
     reference_path_->setPlaceholderText("Reference guitar WAV");
     reference_button_ = new QPushButton("Choose reference");
-    reference_row->addWidget(reference_path_, 1);
+    reference_row->addWidget(reference_path_);
     reference_row->addWidget(reference_button_);
     layout->addLayout(reference_row);
-    auto* di_row = new QHBoxLayout;
+    auto* di_row = new QVBoxLayout;
     di_path_ = new QLineEdit;
     di_path_->setReadOnly(true);
     di_path_->setPlaceholderText("Clean DI WAV");
     di_button_ = new QPushButton("Choose DI");
-    di_row->addWidget(di_path_, 1);
+    di_row->addWidget(di_path_);
     di_row->addWidget(di_button_);
     layout->addLayout(di_row);
 

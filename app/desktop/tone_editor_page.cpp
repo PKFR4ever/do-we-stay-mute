@@ -11,6 +11,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QUuid>
 #include <QVBoxLayout>
 
@@ -35,10 +36,11 @@ QString issues_text(const std::vector<dwsm::preset::ValidationIssue>& issues) {
 
 ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 38, 40, 32);
+    layout->setContentsMargins(16, 32, 16, 24);
     layout->setSpacing(12);
     auto* heading = new QLabel("please don't normalize me");
     heading->setObjectName("pageHeading");
+    heading->setWordWrap(true);
     auto* function = new QLabel("tone editor · local plan");
     function->setObjectName("pageFunction");
     auto* subtitle = new QLabel("make it louder. make it worse. make it yours.");
@@ -48,15 +50,17 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     layout->addWidget(subtitle);
 
     auto* selection = new QGridLayout;
+    selection_layout_ = selection;
     preset_choice_ = new QComboBox;
     preset_choice_->setAccessibleName("Choose local preset");
     auto* load_button = new QPushButton("Load");
     auto* refresh_button = new QPushButton("Refresh list");
     auto* new_button = new QPushButton("New local preset");
-    selection->addWidget(preset_choice_, 0, 0, 1, 2);
+    selection_buttons_ = {load_button, refresh_button, new_button};
+    selection->addWidget(preset_choice_, 0, 0);
     selection->addWidget(load_button, 1, 0);
-    selection->addWidget(refresh_button, 1, 1);
-    selection->addWidget(new_button, 2, 0);
+    selection->addWidget(refresh_button, 2, 0);
+    selection->addWidget(new_button, 3, 0);
     layout->addLayout(selection);
 
     auto* form = new QFormLayout;
@@ -77,14 +81,16 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     modules_->setAccessibleName("Local effect chain plan");
     layout->addWidget(modules_, 1);
     auto* actions = new QGridLayout;
+    actions_layout_ = actions;
     add_button_ = new QPushButton("Add module");
     remove_button_ = new QPushButton("Remove module");
     edit_parameter_button_ = new QPushButton("Edit existing raw value");
     save_button_ = new QPushButton("Save local revision");
+    action_buttons_ = {add_button_, remove_button_, edit_parameter_button_, save_button_};
     actions->addWidget(add_button_, 0, 0);
-    actions->addWidget(remove_button_, 0, 1);
-    actions->addWidget(edit_parameter_button_, 1, 0);
-    actions->addWidget(save_button_, 1, 1);
+    actions->addWidget(remove_button_, 1, 0);
+    actions->addWidget(edit_parameter_button_, 2, 0);
+    actions->addWidget(save_button_, 3, 0);
     layout->addLayout(actions);
     status_ = new QLabel("Local plan only. Device parameter control is unavailable on V1.2.");
     status_->setObjectName("sidebarNote");
@@ -114,6 +120,28 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     }
     set_editing_enabled(false);
     if (!working_.id.empty()) set_editing_enabled(true);
+}
+
+void ToneEditorPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    set_compact_layout(width() < 800);
+}
+
+void ToneEditorPage::set_compact_layout(bool compact) {
+    if (compact == compact_layout_) return;
+    compact_layout_ = compact;
+    selection_layout_->removeWidget(preset_choice_);
+    for (auto* button : selection_buttons_) selection_layout_->removeWidget(button);
+    for (auto* button : action_buttons_) actions_layout_->removeWidget(button);
+    selection_layout_->addWidget(preset_choice_, 0, 0, 1, compact ? 1 : 2);
+    for (int index = 0; index < static_cast<int>(selection_buttons_.size()); ++index)
+        selection_layout_->addWidget(selection_buttons_[index],
+                                     compact ? index + 1 : 1 + index / 2,
+                                     compact ? 0 : index % 2);
+    for (int index = 0; index < static_cast<int>(action_buttons_.size()); ++index)
+        actions_layout_->addWidget(action_buttons_[index],
+                                   compact ? index : index / 2,
+                                   compact ? 0 : index % 2);
 }
 
 void ToneEditorPage::set_editing_enabled(bool enabled) {

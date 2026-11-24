@@ -5,7 +5,11 @@
 #include <QWidget>
 #include <QFutureWatcher>
 
+#include <array>
+
+class QBoxLayout;
 class QCheckBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -22,6 +26,7 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void set_compact_layout(bool compact);
     void refresh(const QString& select_id = {});
     void show_current();
     void import_json();
@@ -39,6 +44,11 @@ private:
     QString database_path_;
     QFutureWatcher<std::optional<dwsm::services::LibraryError>> backup_job_;
     QLineEdit* search_{};
+    QBoxLayout* filters_layout_{};
+    QGridLayout* actions_layout_{};
+    QGridLayout* utilities_layout_{};
+    std::array<QPushButton*, 7> action_buttons_{};
+    std::array<QPushButton*, 5> utility_buttons_{};
     QLineEdit* tag_{};
     QCheckBox* favorites_{};
     QListWidget* list_{};
@@ -51,4 +61,5 @@ private:
     QPushButton* restore_button_{};
     QPushButton* backup_button_{};
     bool ready_{};
+    bool compact_layout_{true};
 };

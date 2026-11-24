@@ -5,11 +5,13 @@
 #include "app/desktop/compare_page.hpp"
 
 #include <QApplication>
+#include <QActionGroup>
 #include <QDir>
 #include <QFrame>
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMenuBar>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
@@ -74,8 +76,8 @@ QWidget* make_page(const PageInfo& info) {
     return page;
 }
 
-void apply_style(QApplication& app) {
-    app.setStyleSheet(R"(
+void apply_style(QApplication& app, int text_scale) {
+    QString style = R"(
         QWidget { background: #141416; color: #E3E0DD; font-family: "Segoe UI"; font-size: 14px; }
         QLabel { background: transparent; }
         QMainWindow, QSplitter { background: #141416; }
@@ -101,7 +103,14 @@ void apply_style(QApplication& app) {
         QCheckBox:focus { color: #FFFFFF; }
         QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #AAB7C7; background: #202023; }
         QCheckBox::indicator:checked { background: #AAB7C7; }
-    )");
+    )";
+    auto scaled = [text_scale](int pixels) {
+        return QString::number((pixels * text_scale + 50) / 100) + "px";
+    };
+    for (const int pixels : {28, 23, 14, 12})
+        style.replace("font-size: " + QString::number(pixels) + "px",
+                      "font-size: " + scaled(pixels));
+    app.setStyleSheet(style);
 }
 
 } // namespace
@@ -117,6 +126,7 @@ int main(int argc, char* argv[]) {
     int selected_page = 0;
     int window_width = 1100;
     int window_height = 720;
+    int text_scale = 100;
     const auto arguments = app.arguments();
     for (int index = 1; index < arguments.size(); ++index) {
         if (arguments[index] == "--library" && index + 1 < arguments.size()) {
@@ -148,11 +158,18 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Window size must be WIDTHxHEIGHT, from 680x480 to 3840x2160.\n";
                 return 2;
             }
+        } else if (arguments[index] == "--text-scale" && index + 1 < arguments.size()) {
+            bool valid = false;
+            text_scale = arguments[++index].toInt(&valid);
+            if (!valid || (text_scale != 100 && text_scale != 125 && text_scale != 150)) {
+                std::cerr << "Text scale must be 100, 125, or 150.\n";
+                return 2;
+            }
         } else {
             std::cerr << "Usage: dwsm_desktop [--library <tones.sqlite>] "
                          "[--reference <ref.wav>] [--di <clean.wav>] "
                          "[--candidate <wet.wav>] "
-                         "[--page 0..4] [--size WIDTHxHEIGHT] "
+                         "[--page 0..4] [--size WIDTHxHEIGHT] [--text-scale 100|125|150] "
                          "[--screenshot <image.png>]\n";
             return 2;
         }
@@ -162,13 +179,14 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(directory);
         library_path = directory + "/tones.sqlite";
     }
-    apply_style(app);
+    apply_style(app, text_scale);
     QMainWindow window;
     window.setWindowTitle("do we stay mute — or raise our voice?");
     auto* splitter = new QSplitter(Qt::Horizontal);
     auto* sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
-    sidebar->setMinimumWidth(220);
+    sidebar->setMinimumWidth(200);
+    sidebar->setMaximumWidth(230);
     auto* side_layout = new QVBoxLayout(sidebar);
     side_layout->setContentsMargins(20, 24, 12, 18);
     side_layout->setSpacing(15);
@@ -190,7 +208,7 @@ int main(int argc, char* argv[]) {
                                                 QString::fromUtf8(info.title);
         auto* item = new QListWidgetItem(nav_title + "\n" +
                                          QString::fromUtf8(info.function), navigation);
-        item->setSizeHint(QSize(0, index == 1 ? 86 : 70));
+        item->setSizeHint(QSize(0, (index == 1 ? 86 : 70) * text_scale / 100));
         item->setToolTip(QString("%1 (Alt+%2)")
                              .arg(QString::fromUtf8(info.function)).arg(index + 1));
         auto* page = index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
@@ -220,6 +238,23 @@ int main(int argc, char* argv[]) {
         });
     }
     navigation->setCurrentRow(selected_page);
+    auto* view_menu = window.menuBar()->addMenu("&View");
+    auto* size_menu = view_menu->addMenu("Text &size");
+    auto* size_group = new QActionGroup(&window);
+    size_group->setExclusive(true);
+    for (const int percent : {100, 125, 150}) {
+        auto* action = size_menu->addAction(QString::number(percent) + "%");
+        action->setCheckable(true);
+        action->setChecked(percent == text_scale);
+        size_group->addAction(action);
+        QObject::connect(action, &QAction::triggered, &window,
+                         [&app, navigation, percent] {
+            apply_style(app, percent);
+            for (int index = 0; index < navigation->count(); ++index)
+                navigation->item(index)->setSizeHint(
+                    QSize(0, (index == 1 ? 86 : 70) * percent / 100));
+        });
+    }
     side_layout->addWidget(brand);
     side_layout->addWidget(note);
     side_layout->addSpacing(14);

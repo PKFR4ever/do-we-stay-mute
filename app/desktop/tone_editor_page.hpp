@@ -4,18 +4,26 @@
 
 #include <QWidget>
 
+#include <array>
+
 class QComboBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QResizeEvent;
 
 class ToneEditorPage final : public QWidget {
 public:
     explicit ToneEditorPage(const QString& database_path, QWidget* parent = nullptr);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
+    void set_compact_layout(bool compact);
     void refresh_list(const QString& select_id = {});
     bool load_selected();
     bool save_current();
@@ -29,6 +37,10 @@ private:
     dwsm::services::ToneLibrary library_;
     dwsm::preset::TonePreset working_;
     QComboBox* preset_choice_{};
+    QGridLayout* selection_layout_{};
+    QGridLayout* actions_layout_{};
+    std::array<QPushButton*, 3> selection_buttons_{};
+    std::array<QPushButton*, 4> action_buttons_{};
     QLineEdit* name_{};
     QLineEdit* tags_{};
     QPlainTextEdit* notes_{};
@@ -41,4 +53,5 @@ private:
     bool ready_{};
     bool dirty_{};
     bool loading_{};
+    bool compact_layout_{true};
 };
