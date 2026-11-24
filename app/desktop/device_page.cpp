@@ -3,6 +3,7 @@
 #include <mmsystem.h>
 
 #include "app/desktop/device_page.hpp"
+#include "services/session/diagnostic_log.hpp"
 
 #include <QtConcurrent>
 #include <QHBoxLayout>
@@ -60,7 +61,8 @@ QString line(const QString& label, const QStringList& names) {
 
 } // namespace
 
-DevicePage::DevicePage(QWidget* parent) : QWidget(parent), probe_(this) {
+DevicePage::DevicePage(dwsm::services::DiagnosticLog* log, QWidget* parent)
+    : QWidget(parent), probe_(this), log_(log) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(40, 38, 40, 32);
     layout->setSpacing(14);
@@ -143,6 +145,13 @@ void DevicePage::render(const DeviceInventory& inventory) {
     if (inventory.errors.isEmpty()) {
         has_inventory_ = true;
         had_all_endpoints_ = all_endpoints;
+    }
+    const QString state = !inventory.errors.isEmpty() ? "endpoint_query_error"
+                        : all_endpoints ? "endpoints_complete"
+                        : any_endpoints ? "endpoints_partial" : "endpoints_absent";
+    if (state != last_logged_state_) {
+        if (log_) log_->append(state);
+        last_logged_state_ = state;
     }
     status_->setText(message + " Read-only check; no port was opened.");
 }

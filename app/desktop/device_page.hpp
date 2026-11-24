@@ -8,6 +8,7 @@
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+namespace dwsm::services { class DiagnosticLog; }
 
 struct DeviceInventory {
     QStringList midi_inputs;
@@ -19,7 +20,7 @@ struct DeviceInventory {
 
 class DevicePage final : public QWidget {
 public:
-    explicit DevicePage(QWidget* parent = nullptr);
+    explicit DevicePage(dwsm::services::DiagnosticLog* log, QWidget* parent = nullptr);
 
 private:
     void refresh(bool manual = false);
@@ -30,6 +31,8 @@ private:
     QLabel* status_{};
     QPlainTextEdit* details_{};
     QPushButton* refresh_button_{};
+    dwsm::services::DiagnosticLog* log_{};
+    QString last_logged_state_;
     bool has_inventory_{};
     bool had_all_endpoints_{};
 };

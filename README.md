@@ -103,6 +103,8 @@ The desktop sidebar shows Alt+1 through Alt+5 shortcuts for switching among its 
 
 The desktop device page refreshes the Windows MIDI/audio endpoint list every three seconds without opening a port. It reports disappearance, partial enumeration, and reappearance while keeping the local library available; a physical unplug/replug still needs manual verification.
 
+The desktop keeps a best-effort rolling diagnostic log at `<selected-library>.diagnostics.jsonl` (plus one rotated file). Each line contains a UTC timestamp and a fixed application or endpoint-state code. It intentionally excludes preset data, WAV paths, device names, and MIDI payloads. See the [device-control error catalog](docs/AMPERO_PROTOCOL.md#device-control-error-catalog-design-gate) for the unverified command failures that future hardware operations must distinguish.
+
 An engine-neutral search can save its full run after every candidate with `save_search_checkpoint` and resume the same seeded sequence after loading that JSON file. The checkpoint is replaced atomically and its seed is stored as an exact decimal string. A synthetic test verifies interruption, reload, resume, and rejection of malformed files. No desktop search job or Ampero control is connected to this service yet.
 
 `search_staged` composes up to four validated fixed-chain stages with a total budget of 1000 evaluations. Each stage starts from the previous stage's best preset and changes only its selected unlocked parameters; a synthetic test checks the parameter boundary and improvement. This is an offline engine-neutral building block, not a verified Ampero optimization run.

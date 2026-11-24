@@ -82,3 +82,17 @@ Run `build/Debug/audio_probe.exe --json` with the pedal connected and disconnect
 Run `build/Debug/midi_capture.exe --seconds 10` to listen to the exact Ampero MIDI input name for a bounded period. It reports event counts, short MIDI messages, and up to 16 bytes of each SysEx message. Keep any device-specific trace private. This is receive-only and cannot observe the editor's outgoing messages. Add `--arm` for an editor-interaction test: it opens the input, waits for Enter in the local terminal, counts down five seconds, prints `LISTENING NOW`, then listens for the requested interval and prints `Listening stopped`. An idle one-second armed run on 2026-11-24 returned zero events and closed normally. Chat messages are not used as timing cues.
 
 No MIDI write or persistent slot-save command has been verified. Manual editing through the official software remains the fallback.
+
+## Device-control error catalog (design gate)
+
+The current read-only probes can establish endpoint visibility and report capability-query errors. They cannot classify a command timeout or write result because no V1.2 control command is verified. Future device operations must use these distinct failure classes and leave the local library intact:
+
+| Class | Evidence required | Required response |
+|---|---|---|
+| Disconnected | Endpoint disappears or a verified transport reports removal | Stop the job; retain the last confirmed local preset and checkpoint. |
+| Timeout | A documented command has no response within its defined deadline | Stop sending commands; report the command and uncertain device state. |
+| Invalid model/parameter | Requested ID or value fails the firmware-scoped capability registry | Reject before sending any device data. |
+| Partial write | A write starts but acknowledgment or read-back does not match | Never label the slot synced; show backup and recovery steps. |
+| Firmware mismatch | Device identity/version differs from the verified registry | Disable all state-changing commands. |
+
+The desktop writes a small rolling JSON-lines diagnostic log beside its selected SQLite library (`<library>.diagnostics.jsonl`, with one previous file). It records only UTC time and fixed lifecycle/endpoint-state codes such as `app_started`, `endpoints_complete`, and `endpoints_absent`; it does not record endpoint names, preset contents, audio paths, or MIDI payloads. Logging is best effort and does not prove a hardware command succeeded.

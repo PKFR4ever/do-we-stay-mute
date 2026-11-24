@@ -3,6 +3,7 @@
 #include "app/desktop/audio_import_page.hpp"
 #include "app/desktop/tone_editor_page.hpp"
 #include "app/desktop/compare_page.hpp"
+#include "services/session/diagnostic_log.hpp"
 
 #include <QApplication>
 #include <QActionGroup>
@@ -179,6 +180,8 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(directory);
         library_path = directory + "/tones.sqlite";
     }
+    dwsm::services::DiagnosticLog diagnostic_log(library_path + ".diagnostics.jsonl");
+    diagnostic_log.append("app_started");
     apply_style(app, text_scale);
     QMainWindow window;
     window.setWindowTitle("do we stay mute — or raise our voice?");
@@ -212,7 +215,7 @@ int main(int argc, char* argv[]) {
         item->setToolTip(QString("%1 (Alt+%2)")
                              .arg(QString::fromUtf8(info.function)).arg(index + 1));
         auto* page = index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
-                                    : index == 3 ? static_cast<QWidget*>(new DevicePage)
+                                    : index == 3 ? static_cast<QWidget*>(new DevicePage(&diagnostic_log))
                                     : index == 0 ? static_cast<QWidget*>(
                                                      new AudioImportPage(reference_path, di_path))
                                     : index == 1 ? static_cast<QWidget*>(
@@ -273,5 +276,7 @@ int main(int argc, char* argv[]) {
             else app.quit();
         });
     }
-    return app.exec();
+    const int result = app.exec();
+    diagnostic_log.append("app_closed");
+    return result;
 }
