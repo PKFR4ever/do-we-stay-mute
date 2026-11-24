@@ -29,16 +29,22 @@ const winmm = Process.getModuleByName('winmm.dll');
 Interceptor.attach(winmm.getExportByName('midiOutShortMsg'), {
   onEnter(args) {
     const word = args[1].toUInt32();
-    send({api: 'midiOutShortMsg', handle: args[0].toString(),
-      bytes: [word & 255, (word >>> 8) & 255, (word >>> 16) & 255]});
+    this.event = {api: 'midiOutShortMsg', handle: args[0].toString(),
+      bytes: [word & 255, (word >>> 8) & 255, (word >>> 16) & 255]};
+  },
+  onLeave(retval) {
+    send({...this.event, result: retval.toUInt32()});
   }
 });
 
 Interceptor.attach(winmm.getExportByName('midiOutMessage'), {
   onEnter(args) {
-    send({api: 'midiOutMessage', handle: args[0].toString(),
+    this.event = {api: 'midiOutMessage', handle: args[0].toString(),
       message: args[1].toUInt32(), parameter1: args[2].toString(),
-      parameter2: args[3].toString()});
+      parameter2: args[3].toString()};
+  },
+  onLeave(retval) {
+    send({...this.event, result: retval.toUInt32()});
   }
 });
 
@@ -49,11 +55,14 @@ Interceptor.attach(winmm.getExportByName('midiOutLongMsg'), {
       const buffer = header.readPointer();
       const length = header.add(Process.pointerSize).readU32();
       const bytes = length <= 4096 ? Array.from(new Uint8Array(buffer.readByteArray(length))) : null;
-      send({api: 'midiOutLongMsg', handle: args[0].toString(),
-        length: length, bytes: bytes});
+      this.event = {api: 'midiOutLongMsg', handle: args[0].toString(),
+        length: length, bytes: bytes};
     } catch (error) {
-      send({api: 'midiOutLongMsg', error: String(error)});
+      this.event = {api: 'midiOutLongMsg', error: String(error)};
     }
+  },
+  onLeave(retval) {
+    send({...this.event, result: retval.toUInt32()});
   }
 });
 
@@ -64,11 +73,14 @@ Interceptor.attach(winmm.getExportByName('midiStreamOut'), {
       const buffer = header.readPointer();
       const length = header.add(Process.pointerSize).readU32();
       const bytes = length <= 4096 ? Array.from(new Uint8Array(buffer.readByteArray(length))) : null;
-      send({api: 'midiStreamOut', handle: args[0].toString(),
-        length: length, bytes: bytes});
+      this.event = {api: 'midiStreamOut', handle: args[0].toString(),
+        length: length, bytes: bytes};
     } catch (error) {
-      send({api: 'midiStreamOut', error: String(error)});
+      this.event = {api: 'midiStreamOut', error: String(error)};
     }
+  },
+  onLeave(retval) {
+    send({...this.event, result: retval.toUInt32()});
   }
 });
 """
