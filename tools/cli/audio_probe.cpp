@@ -3,6 +3,9 @@
 #include <mmsystem.h>
 
 #include <iostream>
+#include <array>
+#include <cstdint>
+#include <climits>
 #include <string>
 #include <string_view>
 
@@ -114,18 +117,75 @@ bool list_outputs(bool json) {
     return ok;
 }
 
+int query_ampero_formats() {
+    UINT input_id = UINT_MAX, output_id = UINT_MAX;
+    for (UINT id = 0; id < waveInGetNumDevs(); ++id) {
+        WAVEINCAPSW caps{};
+        if (waveInGetDevCapsW(id, &caps, sizeof(caps)) != MMSYSERR_NOERROR) continue;
+        if (std::wstring_view(caps.szPname).find(L"Ampero One") == std::wstring_view::npos)
+            continue;
+        if (input_id != UINT_MAX) {
+            std::cerr << "Multiple Ampero One audio inputs; refusing ambiguous query.\n";
+            return 1;
+        }
+        input_id = id;
+    }
+    for (UINT id = 0; id < waveOutGetNumDevs(); ++id) {
+        WAVEOUTCAPSW caps{};
+        if (waveOutGetDevCapsW(id, &caps, sizeof(caps)) != MMSYSERR_NOERROR) continue;
+        if (std::wstring_view(caps.szPname).find(L"Ampero One") == std::wstring_view::npos)
+            continue;
+        if (output_id != UINT_MAX) {
+            std::cerr << "Multiple Ampero One audio outputs; refusing ambiguous query.\n";
+            return 1;
+        }
+        output_id = id;
+    }
+    if (input_id == UINT_MAX || output_id == UINT_MAX) {
+        std::cerr << "A unique Ampero One input and output are required.\n";
+        return 1;
+    }
+    std::cout << "WinMM WAVE_FORMAT_QUERY only; no stream is opened.\n"
+                 "Driver acceptance does not prove ASIO support, reamp routing, or usable audio.\n";
+    constexpr std::array<DWORD, 3> rates{44100, 48000, 96000};
+    for (const DWORD rate : rates) {
+        for (const WORD channels : {WORD{1}, WORD{2}}) {
+            WAVEFORMATEX format{};
+            format.wFormatTag = WAVE_FORMAT_PCM;
+            format.nChannels = channels;
+            format.nSamplesPerSec = rate;
+            format.wBitsPerSample = 16;
+            format.nBlockAlign = static_cast<WORD>(channels * sizeof(std::int16_t));
+            format.nAvgBytesPerSec = rate * format.nBlockAlign;
+            const MMRESULT input = waveInOpen(nullptr, input_id, &format, 0, 0,
+                                              WAVE_FORMAT_QUERY);
+            const MMRESULT output = waveOutOpen(nullptr, output_id, &format, 0, 0,
+                                                WAVE_FORMAT_QUERY);
+            std::cout << rate << " Hz, " << channels << " channel(s), PCM16: input "
+                      << (input == MMSYSERR_NOERROR ? "accepted" : "rejected")
+                      << " (" << input << "), output "
+                      << (output == MMSYSERR_NOERROR ? "accepted" : "rejected")
+                      << " (" << output << ")\n";
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "Usage: audio_probe [--json]\n"
+        std::cout << "Usage: audio_probe [--json|--query-ampero-formats]\n"
                      "List Windows legacy audio endpoints (read-only; no playback or capture).\n"
-                     "Format masks do not establish ASIO or USB reamp support.\n";
+                     "Query Ampero One PCM16 input/output driver acceptance without opening a stream.\n"
+                     "Format queries do not establish ASIO or USB reamp support.\n";
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--query-ampero-formats")
+        return query_ampero_formats();
     const bool json = argc == 2 && std::string_view(argv[1]) == "--json";
     if (argc != 1 && !json) {
-        std::cerr << "Usage: audio_probe [--json]\n";
+        std::cerr << "Usage: audio_probe [--json|--query-ampero-formats]\n";
         return 2;
     }
 
