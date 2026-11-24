@@ -12,6 +12,8 @@ from pathlib import Path
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, help="JSONL file produced by midi_api_capture.py")
+    parser.add_argument("--labels", nargs="+", metavar="SLOT",
+                        help="Actual Editor slot clicked for each observed Bank Select/Program Change pair")
     args = parser.parse_args()
 
     records = [json.loads(line) for line in args.trace.read_text(encoding="utf-8").splitlines() if line]
@@ -34,6 +36,19 @@ def main() -> int:
             pairs.append((bank[2], program[1]))
             paired_indexes.update((index, index + 1))
 
+    if args.labels is not None and len(args.labels) != len(pairs):
+        parser.error(f"--labels has {len(args.labels)} slots, but the trace has {len(pairs)} pairs")
+
+    labeled: dict[str, tuple[int, int]] = {}
+    reverse: dict[tuple[int, int], str] = {}
+    for slot, pair in zip(args.labels or [], pairs):
+        if slot in labeled and labeled[slot] != pair:
+            parser.error(f"slot {slot} produced conflicting values {labeled[slot]} and {pair}")
+        if pair in reverse and reverse[pair] != slot:
+            parser.error(f"value {pair} was labeled as both {reverse[pair]} and {slot}")
+        labeled[slot] = pair
+        reverse[pair] = slot
+
     print(f"Observed API calls: {len(records)}; by function: {dict(sorted(calls.items()))}")
     print(f"Short-message handles: {len(handles)}; Bank Select MSB -> Program Change pairs: {len(pairs)}")
     print(f"Other short messages: {len(shorts) - len(paired_indexes)}")
@@ -42,6 +57,10 @@ def main() -> int:
         print(f"Observed bank MSB values: {banks}")
         print("Program numbers in order: " + ", ".join(str(program) for _bank, program in pairs))
         print("Program Change has two MIDI bytes; the third captured DWORD byte is unused.")
+    if labeled:
+        print("Observed slot mapping (no inference beyond these labels):")
+        for slot, (bank, program) in labeled.items():
+            print(f"  {slot}: Bank Select MSB {bank}, Program Change {program}")
     return 0
 
 

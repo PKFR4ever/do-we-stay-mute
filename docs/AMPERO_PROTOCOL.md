@@ -9,7 +9,8 @@ This is an evidence log, not a claim that a compatible control protocol exists. 
 | WinMM MIDI port open/close | verified for connected PC | `device_probe --check-open-ampero` opened and closed the uniquely named input and output without starting receive or sending data. |
 | Passive WinMM MIDI input capture | verified for connected PC | `midi_capture --seconds 5` opened and started the Ampero input while Editor 1.3.0 was running, then stopped and closed it cleanly. The idle interval produced zero events. |
 | Editor-to-Ampero USB transfer metadata | verified for connected PC | A device-scoped Windows USB ETW trace during user-confirmed preset switching recorded 30 successful 4-byte bulk OUT transfers on endpoint `0x03`; decoded events did not contain packet bytes. |
-| Editor preset-switch MIDI API calls | observed and device-matched | A bounded hook in Editor 1.3.0 recorded 25 pairs of Bank Select MSB (`B0 00 01`) and Program Change (`C0 pp`) calls. A read-only capability query matched their output handle to `Ampero One Subdevice`. Slot numbering and device read-back remain unverified. |
+| Editor preset-switch MIDI API calls | observed and device-matched | A bounded hook in Editor 1.3.0 recorded 25 pairs of Bank Select MSB (`B0 00 01`) and Program Change (`C0 pp`) calls. A read-only capability query matched their output handle to `Ampero One Subdevice`. |
+| Editor P01 slot-to-MIDI mapping | observed for P01-1 through P01-3 | A user-labeled five-click trace mapped P01-1/2/3 to Bank Select MSB 1 and Program Change 0/1/2. Other slots, device read-back, and direct project-controlled switching remain unverified. |
 | USB audio input capture via WinMM | verified for connected PC | `audio_capture --seconds 2` recorded a valid stereo PCM16 WAV from the uniquely named Ampero One input at 48 kHz. The first run's signal source and reamp routing remain unexplained. |
 | WinMM PCM16 format query | verified for connected PC | `audio_probe --query-ampero-formats` returned driver acceptance for mono/stereo 44.1, 48, and 96 kHz on both the unique Ampero One input and output. `WAVE_FORMAT_QUERY` opens no stream; acceptance is not an ASIO, playback, or REAMP result. |
 | Guitar input to USB recording path | verified for connected PC | User-confirmed playing and quiet runs with the same guitar connection and volume differed by about 230 times in RMS; reamp playback remains unverified. |
@@ -84,6 +85,18 @@ An initial 55-second capture recorded zero calls to `midiOutShortMsg` or `midiOu
 Every pair was `B0 00 01` followed within a millisecond by `C0 pp` on MIDI channel 1, with `pp` varying from 53 to 85 across the clicks. By the [MIDI Association's message definitions](https://midi.org/midi-1-0-control-change-messages) and [message summary](https://midi.org/summary-of-midi-1-0-messages), these are Bank Select MSB 1 and Program Change. The third byte captured from the Windows DWORD for `C0` is not part of the two-byte Program Change message; [Microsoft's `midiOutShortMsg` documentation](https://learn.microsoft.com/en-us/previous-versions/ms711640%28v%3Dvs.85%29) explains that data-byte count depends on the status byte. This establishes the editor's outgoing preset-switch message form for this session, but not which UI slot maps to each `pp`, a device response, or a safe write/read-back workflow. The earlier USB ETW trace independently showed pairs of 4-byte bulk OUT transfers while presets were switched, but the two traces were taken in separate interaction windows and are not packet-by-packet correlated.
 
 For a repeat capture, install the official Frida wheel locally with `python -m pip install --target build/frida-py --only-binary=:all: --index-url https://pypi.org/simple frida==17.26.3`, then run `python tools/midi_api_capture.py --seconds 30 --arm` in a terminal with permission to attach to the editor process. Start switching only when that terminal prints `CAPTURING NOW`; no chat timing is needed. Use `python tools/analyze_midi_api.py build/ampero-midi-api-<timestamp>.jsonl` to summarize short messages and ignore the background API-call count. While that editor process remains open, pass a handle from the private trace to `python tools/identify_midi_handle.py <handle>` to check its endpoint name. Keep raw traces private. No project device-write command has been added.
+
+### User-labeled preset clicks (2026-11-25)
+
+The user ran a local 20-second armed capture and reported clicking **P01-1, P01-3, P01-1, P01-2, P01-3** in that order. Its private trace (`build/ampero-midi-api-20261125-022410.jsonl`) contains exactly five Bank Select/Program Change pairs, with Bank Select MSB **1** on every pair and Program Change values **0, 2, 0, 1, 2**. The repeated P01-1 and P01-3 observations agree. A fresh read-only `midiOutGetDevCapsW` query resolved the output handle to `Ampero One Subdevice` (manufacturer 1, product 26). Thus the observed Editor mapping for these three user preset slots is:
+
+| Editor slot | Bank Select MSB | Program Change |
+|---|---:|---:|
+| P01-1 | 1 | 0 |
+| P01-2 | 1 | 1 |
+| P01-3 | 1 | 2 |
+
+Reproduce the labeled summary with `python tools/analyze_midi_api.py build/ampero-midi-api-20261125-022410.jsonl --labels P01-1 P01-3 P01-1 P01-2 P01-3`. The analyzer rejects a label count mismatch or conflicting repeated labels. This is a correlation between user-reported Editor clicks and observed outgoing API calls, not proof of the full bank formula, a device acknowledgment, or a safe persistent write. No project tool sent a MIDI command.
 
 ## USB audio input capture (2026-11-24)
 
