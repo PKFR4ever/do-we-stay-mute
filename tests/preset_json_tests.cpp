@@ -1,5 +1,7 @@
 #include "services/preset_json/preset_json.hpp"
+#include "services/preset_json/preset_diff.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -48,6 +50,25 @@ int main() {
                          services::import_preset_json(mistyped)),
                      "integer raw value must remain a decimal string");
     }
+    auto newer = tone;
+    newer.name = "changed";
+    newer.modules[0].enabled = false;
+    newer.modules[0].parameters["large_raw"] = std::int64_t{42};
+    const auto diff = services::diff_presets(tone, newer);
+    const auto* changes = std::get_if<std::vector<services::PresetChange>>(&diff);
+    auto has_change = [changes](const std::string& path, const std::string& before,
+                                const std::string& after) {
+        return changes && std::any_of(changes->begin(), changes->end(), [&](const auto& item) {
+            return item.path == path && item.before == before && item.after == after;
+        });
+    };
+    ok &= expect(changes && changes->size() == 3 &&
+                     has_change("/modules/0/enabled", "true", "false") &&
+                     has_change("/modules/0/parameters/large_raw/raw", "\"9223372036854775807\"", "\"42\"") &&
+                     std::any_of(changes->begin(), changes->end(), [](const auto& item) {
+                         return item.path == "/name" && item.after == "\"changed\"";
+                     }),
+                 "structured diff reports exact changed paths and raw values");
     tone.name.clear();
     ok &= expect(std::holds_alternative<services::JsonError>(
                      services::export_preset_json(tone)),

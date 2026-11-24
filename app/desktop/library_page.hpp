@@ -26,6 +26,7 @@ private:
     void toggle_favorite();
     void restore_current();
     void export_backup();
+    void compare_revisions();
     void show_error(const QString& message);
     QString current_id() const;
 

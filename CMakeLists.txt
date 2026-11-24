@@ -17,7 +17,8 @@ add_library(dwsm_core STATIC
 target_include_directories(dwsm_core PUBLIC core/include)
 target_compile_features(dwsm_core PUBLIC cxx_std_20)
 
-add_library(dwsm_preset_json STATIC services/preset_json/preset_json.cpp)
+add_library(dwsm_preset_json STATIC services/preset_json/preset_json.cpp
+                                    services/preset_json/preset_diff.cpp)
 target_include_directories(dwsm_preset_json PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_preset_json PUBLIC cxx_std_20)
 target_link_libraries(dwsm_preset_json PUBLIC dwsm_core Qt6::Core)

@@ -30,6 +30,8 @@ The desktop library's **Setlists** dialog creates a rehearsal list, adds song se
 
 `library_cli <db.sqlite> backup <new-backup.sqlite>` and the desktop library's **Export library backup** action create a consistent SQLite snapshot without overwriting an existing file. The desktop export runs on a worker connection. The backup includes local presets, revisions, favorites, tags, and setlists; the automated test reopens the exported file. Audio WAVs in `build/` are external files and are not included in this database backup.
 
+The desktop library's **Compare revisions** action shows changed JSON paths and exact before/after values for two local snapshots, including raw integer parameter strings. This is a content diff; audio A/B still requires two rendered WAVs and is not inferred from preset values.
+
 `build/Debug/library_cli.exe` exposes this local library without a GUI. For example:
 
 ```powershell

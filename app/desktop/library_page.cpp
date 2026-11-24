@@ -2,6 +2,7 @@
 #include "app/desktop/setlist_dialog.hpp"
 
 #include "services/preset_json/preset_json.hpp"
+#include "services/preset_json/preset_diff.hpp"
 
 #include <QtConcurrent>
 #include <QCheckBox>
@@ -90,7 +91,9 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     auto* utilities = new QHBoxLayout;
     auto* setlists_button = new QPushButton("Rehearsal setlists");
     backup_button_ = new QPushButton("Export library backup");
+    auto* diff_button = new QPushButton("Compare revisions");
     utilities->addWidget(setlists_button);
+    utilities->addWidget(diff_button);
     utilities->addWidget(backup_button_);
     utilities->addStretch();
     layout->addLayout(utilities);
@@ -113,6 +116,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
         dialog.exec();
     });
     connect(backup_button_, &QPushButton::clicked, this, [this] { export_backup(); });
+    connect(diff_button, &QPushButton::clicked, this, [this] { compare_revisions(); });
     connect(&backup_job_, &QFutureWatcher<std::optional<dwsm::services::LibraryError>>::finished,
             this, [this] {
         backup_button_->setEnabled(true);
@@ -360,4 +364,63 @@ void LibraryPage::export_backup() {
         if (const auto error = worker_library.open(source)) return error;
         return worker_library.export_backup(path);
     }));
+}
+
+void LibraryPage::compare_revisions() {
+    const auto id = current_id();
+    if (!ready_ || id.isEmpty()) return;
+    const auto revisions = library_.revision_numbers(utf8(id));
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&revisions)) {
+        show_error(qtext(error->message));
+        return;
+    }
+    QStringList choices;
+    for (int revision : std::get<std::vector<int>>(revisions)) choices << QString::number(revision);
+    if (choices.size() < 2) {
+        QMessageBox::information(this, "Compare revisions", "This preset needs at least two revisions.");
+        return;
+    }
+    bool accepted = false;
+    const auto before_text = QInputDialog::getItem(this, "Compare revisions", "Earlier revision:",
+                                                    choices, choices.size() - 1, false, &accepted);
+    if (!accepted) return;
+    const auto after_text = QInputDialog::getItem(this, "Compare revisions", "Later revision:",
+                                                   choices, 0, false, &accepted);
+    if (!accepted) return;
+    const auto before = library_.load_revision(utf8(id), before_text.toInt());
+    const auto after = library_.load_revision(utf8(id), after_text.toInt());
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&before)) {
+        show_error(qtext(error->message));
+        return;
+    }
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&after)) {
+        show_error(qtext(error->message));
+        return;
+    }
+    const auto result = dwsm::services::diff_presets(std::get<dwsm::preset::TonePreset>(before),
+                                                      std::get<dwsm::preset::TonePreset>(after));
+    if (const auto* error = std::get_if<dwsm::services::JsonError>(&result)) {
+        show_error(qtext(error->message));
+        return;
+    }
+    QStringList lines;
+    for (const auto& change : std::get<std::vector<dwsm::services::PresetChange>>(result)) {
+        lines << qtext(change.path) + "\n  - " + qtext(change.before) +
+                     "\n  + " + qtext(change.after) + "\n";
+    }
+    if (lines.empty()) lines << "No content changes between these revisions.";
+    QDialog dialog(this);
+    dialog.setWindowTitle("Local preset revisions " + before_text + " → " + after_text);
+    dialog.resize(700, 520);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* hint = new QLabel("Local content differences; no device comparison or audio A/B occurs.");
+    auto* details = new QPlainTextEdit(lines.join('\n'));
+    details->setReadOnly(true);
+    details->setAccessibleName("Preset revision differences");
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    layout->addWidget(hint);
+    layout->addWidget(details, 1);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
 }
