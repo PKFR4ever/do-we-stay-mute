@@ -26,7 +26,9 @@ private:
     void set_compact_layout(bool compact);
     void refresh_list(const QString& select_id = {});
     bool load_selected();
+    void display_loaded(dwsm::preset::TonePreset tone);
     bool save_current();
+    void revert_unsaved();
     void create_new();
     void add_module();
     void remove_module();
@@ -40,13 +42,14 @@ private:
     QGridLayout* selection_layout_{};
     QGridLayout* actions_layout_{};
     std::array<QPushButton*, 3> selection_buttons_{};
-    std::array<QPushButton*, 4> action_buttons_{};
+    std::array<QPushButton*, 5> action_buttons_{};
     QLineEdit* name_{};
     QLineEdit* tags_{};
     QPlainTextEdit* notes_{};
     QListWidget* modules_{};
     QLabel* status_{};
     QPushButton* save_button_{};
+    QPushButton* revert_button_{};
     QPushButton* add_button_{};
     QPushButton* remove_button_{};
     QPushButton* edit_parameter_button_{};

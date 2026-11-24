@@ -90,11 +90,14 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     remove_button_ = new QPushButton("Remove module");
     edit_parameter_button_ = new QPushButton("Edit existing raw value");
     save_button_ = new QPushButton("Save local revision");
-    action_buttons_ = {add_button_, remove_button_, edit_parameter_button_, save_button_};
+    revert_button_ = new QPushButton("Revert unsaved edits");
+    action_buttons_ = {add_button_, remove_button_, edit_parameter_button_, save_button_,
+                       revert_button_};
     actions->addWidget(add_button_, 0, 0);
     actions->addWidget(remove_button_, 1, 0);
     actions->addWidget(edit_parameter_button_, 2, 0);
     actions->addWidget(save_button_, 3, 0);
+    actions->addWidget(revert_button_, 4, 0);
     layout->addLayout(actions);
     status_ = new QLabel("Local plan only. Device parameter control is unavailable on V1.2.");
     status_->setObjectName("sidebarNote");
@@ -105,6 +108,7 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     connect(refresh_button, &QPushButton::clicked, this, [this] { refresh_list(); });
     connect(new_button, &QPushButton::clicked, this, [this] { create_new(); });
     connect(save_button_, &QPushButton::clicked, this, [this] { save_current(); });
+    connect(revert_button_, &QPushButton::clicked, this, [this] { revert_unsaved(); });
     connect(add_button_, &QPushButton::clicked, this, [this] { add_module(); });
     connect(remove_button_, &QPushButton::clicked, this, [this] { remove_module(); });
     connect(edit_parameter_button_, &QPushButton::clicked, this, [this] { edit_raw_parameter(); });
@@ -157,12 +161,14 @@ void ToneEditorPage::set_editing_enabled(bool enabled) {
     remove_button_->setEnabled(enabled);
     edit_parameter_button_->setEnabled(enabled);
     save_button_->setEnabled(enabled && dirty_);
+    revert_button_->setEnabled(enabled && dirty_);
 }
 
 void ToneEditorPage::mark_dirty() {
     if (loading_ || working_.id.empty()) return;
     dirty_ = true;
     save_button_->setEnabled(true);
+    revert_button_->setEnabled(true);
     status_->setText("Unsaved local edits. Device slot is unchanged.");
 }
 
@@ -203,7 +209,12 @@ bool ToneEditorPage::load_selected() {
         status_->setText(qtext(error->message));
         return false;
     }
-    working_ = std::get<dwsm::preset::TonePreset>(loaded);
+    display_loaded(std::get<dwsm::preset::TonePreset>(loaded));
+    return true;
+}
+
+void ToneEditorPage::display_loaded(dwsm::preset::TonePreset tone) {
+    working_ = std::move(tone);
     loading_ = true;
     name_->setText(qtext(working_.name));
     QStringList tags;
@@ -225,7 +236,25 @@ bool ToneEditorPage::load_selected() {
     set_editing_enabled(true);
     status_->setText("Loaded local preset " + qtext(working_.id) +
                      ". Existing raw values can be edited locally; Ampero ranges are unverified.");
-    return true;
+}
+
+void ToneEditorPage::revert_unsaved() {
+    if (!ready_ || !dirty_ || working_.id.empty()) return;
+    const auto answer = QMessageBox::question(
+        this, "Revert unsaved edits",
+        "Discard unsaved local edits and reload the latest saved revision? "
+        "No device slot will change.",
+        QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer != QMessageBox::Discard) return;
+    const auto loaded = library_.load(working_.id);
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&loaded)) {
+        QMessageBox::warning(this, "Revert failed", qtext(error->message));
+        return;
+    }
+    const auto index = preset_choice_->findData(qtext(working_.id));
+    if (index >= 0) preset_choice_->setCurrentIndex(index);
+    display_loaded(std::get<dwsm::preset::TonePreset>(loaded));
+    status_->setText("Reverted unsaved local edits. Saved revision and device slot are unchanged.");
 }
 
 bool ToneEditorPage::save_current() {
@@ -264,6 +293,7 @@ bool ToneEditorPage::save_current() {
     working_ = std::move(updated);
     dirty_ = false;
     save_button_->setEnabled(false);
+    revert_button_->setEnabled(false);
     refresh_list(qtext(working_.id));
     load_selected();
     status_->setText("Saved local revision " + QString::number(std::get<int>(saved)) +

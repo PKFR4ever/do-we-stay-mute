@@ -27,6 +27,8 @@ The Qt Sql `ToneLibrary` service persists local presets in SQLite with WAL journ
 
 The library service also supports editing by saving a revised preset, duplication under a new ID, notes and tags from the preset, a separate favorite flag, case-insensitive search across names/notes/tags, and restoration of an older snapshot as a **new** revision. These are local-only operations; they never imply a hardware slot was saved.
 
+The tone editor's **Revert unsaved edits** action reloads the latest saved local revision after an explicit discard confirmation. It restores name, tags, notes, module order and bypass states, and existing raw parameter values; it does not create a new revision or touch a device slot.
+
 SQLite schema v2 adds local rehearsal setlists. A setlist stores ordered song/section entries, their local preset IDs, notes, and optional planned hardware slot labels. Saves are transactional, reject missing presets and conflicting mappings of one slot to different presets, and migrate existing v1 libraries. The slot labels are local planning data until actual device slot IDs and writes are verified.
 
 The desktop library's **Setlists** dialog creates a rehearsal list, adds song sections linked to local presets, reorders or removes entries, and saves the plan. Unsaved changes prompt before switching lists or closing. The planned slot labels do not imply that the pedal contains those presets.
