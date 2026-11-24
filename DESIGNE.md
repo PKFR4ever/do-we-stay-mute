@@ -94,7 +94,7 @@ The UI should feel like an intimate old personal website, a photocopied gig zine
 | `bg.raised` | `#28282C` | Hovered/selected areas |
 | `fg.primary` | `#E3E0DD` | Primary text |
 | `fg.muted` | `#A3A0A0` | Labels and metadata |
-| `fg.quiet` | `#77757B` | Nonessential annotations |
+| `fg.quiet` | `#929097` | Nonessential annotations; revised after contrast audit |
 | `border.default` | `#4A484D` | Thin rules and outlines |
 | `accent.cool` | `#AAB7C7` | Sparse focus and active states |
 | `accent.rust` | `#A36E6A` | Rare warning/overdrive cues |

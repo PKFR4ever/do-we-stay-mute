@@ -99,7 +99,7 @@ void apply_style(QApplication& app, int text_scale) {
         QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #AAB7C7; }
         QPushButton { background: #202023; border: 1px solid #4A484D; padding: 9px 12px; min-height: 20px; }
         QPushButton:hover, QPushButton:focus { border-color: #AAB7C7; background: #28282C; }
-        QPushButton:disabled { color: #77757B; }
+        QPushButton:disabled { color: #929097; }
         QCheckBox { spacing: 8px; }
         QCheckBox:focus { color: #FFFFFF; }
         QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #AAB7C7; background: #202023; }
