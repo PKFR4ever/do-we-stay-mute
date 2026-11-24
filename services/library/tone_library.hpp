@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -62,6 +63,28 @@ struct AudioAttachment {
     QByteArray data;
 };
 
+struct CandidateRecord {
+    std::string id;
+    std::string project_id;
+    std::string preset_id;
+    int revision{};
+    std::string audio_source_id; // optional attached candidate WAV
+    std::string metric_profile; // aligned or reference
+    double spectral_distance{};
+    double dynamics_distance{};
+    double level_difference_db{};
+    std::string decision; // undecided, keep, or retry
+};
+
+struct ToneProject {
+    std::string id;
+    std::string name;
+    std::string notes;
+    std::string reference_audio_id; // optional attached reference WAV
+    std::string di_audio_id; // optional attached DI WAV
+    std::vector<CandidateRecord> candidates;
+};
+
 class ToneLibrary {
 public:
     ToneLibrary();
@@ -91,6 +114,13 @@ public:
     LibraryResult<std::vector<AudioSourceSummary>> audio_sources(const std::string& preset_id) const;
     LibraryResult<AudioAttachment> load_audio(const std::string& id) const;
     std::optional<LibraryError> remove_audio(const std::string& id);
+    // Saves project metadata; candidate history is append-only via append_candidate.
+    std::optional<LibraryError> save_project(const ToneProject& project);
+    LibraryResult<ToneProject> load_project(const std::string& id) const;
+    LibraryResult<std::vector<std::pair<std::string, std::string>>> list_projects() const;
+    std::optional<LibraryError> append_candidate(const CandidateRecord& candidate);
+    std::optional<LibraryError> decide_candidate(const std::string& id,
+                                                 const std::string& decision);
 
 private:
     QString connection_name_;

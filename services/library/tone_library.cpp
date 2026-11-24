@@ -6,11 +6,13 @@
 #include <QCryptographicHash>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QVariant>
 #include <QUuid>
 #include <QFileInfo>
 #include <QDir>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <utility>
@@ -35,6 +37,20 @@ LibraryResult<preset::TonePreset> decode(const QString& text) {
         return LibraryError{"stored preset is invalid: " + error->message};
     }
     return std::get<preset::TonePreset>(imported);
+}
+
+std::optional<LibraryError> require_audio_role(const QSqlDatabase& db,
+                                                const std::string& id,
+                                                const char* role) {
+    if (id.empty()) return std::nullopt;
+    QSqlQuery query(db);
+    query.prepare("SELECT role FROM audio_sources WHERE id=?");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (!query.next()) return LibraryError{"referenced audio attachment does not exist"};
+    if (query.value(0).toString() != QString::fromLatin1(role))
+        return LibraryError{"audio attachment has the wrong role"};
+    return std::nullopt;
 }
 
 } // namespace
@@ -65,7 +81,7 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
     if (!query.exec("PRAGMA user_version") || !query.next()) return sql_error(query);
     const int schema_version = query.value(0).toInt();
     query.finish();
-    if (schema_version > 3) return LibraryError{"library schema is newer than this application"};
+    if (schema_version > 4) return LibraryError{"library schema is newer than this application"};
     for (const char* statement : {
              "CREATE TABLE IF NOT EXISTS presets ("
              "id TEXT PRIMARY KEY, name TEXT NOT NULL, engine_id TEXT NOT NULL, "
@@ -113,6 +129,34 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
                  "byte_size INTEGER NOT NULL, data BLOB NOT NULL)",
                  "CREATE INDEX IF NOT EXISTS idx_audio_sources_preset ON audio_sources(preset_id)",
                  "PRAGMA user_version = 3"}) {
+            if (!query.exec(QString::fromLatin1(statement))) {
+                const auto error = sql_error(query);
+                db_.rollback();
+                return error;
+            }
+        }
+        if (!db_.commit()) return db_error(db_);
+    }
+    if (schema_version < 4) {
+        if (!db_.transaction()) return db_error(db_);
+        for (const char* statement : {
+                 "CREATE TABLE IF NOT EXISTS tone_projects ("
+                 "id TEXT PRIMARY KEY, name TEXT NOT NULL, notes TEXT NOT NULL, "
+                 "reference_audio_id TEXT REFERENCES audio_sources(id) ON DELETE SET NULL, "
+                 "di_audio_id TEXT REFERENCES audio_sources(id) ON DELETE SET NULL)",
+                 "CREATE TABLE IF NOT EXISTS project_candidates ("
+                 "id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES tone_projects(id) ON DELETE CASCADE, "
+                 "preset_id TEXT NOT NULL, revision INTEGER NOT NULL, "
+                 "audio_source_id TEXT REFERENCES audio_sources(id) ON DELETE SET NULL, "
+                 "metric_profile TEXT NOT NULL CHECK(metric_profile IN ('aligned','reference')), "
+                 "spectral_distance REAL NOT NULL, dynamics_distance REAL NOT NULL, "
+                 "level_difference_db REAL NOT NULL, "
+                 "decision TEXT NOT NULL CHECK(decision IN ('undecided','keep','retry')), "
+                 "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), "
+                 "FOREIGN KEY(preset_id,revision) REFERENCES revisions(preset_id,revision))",
+                 "CREATE INDEX IF NOT EXISTS idx_project_candidates_project ON "
+                 "project_candidates(project_id,created_at,id)",
+                 "PRAGMA user_version = 4"}) {
             if (!query.exec(QString::fromLatin1(statement))) {
                 const auto error = sql_error(query);
                 db_.rollback();
@@ -455,6 +499,114 @@ std::optional<LibraryError> ToneLibrary::remove_audio(const std::string& id) {
     query.addBindValue(qtext(id));
     if (!query.exec()) return sql_error(query);
     if (query.numRowsAffected() != 1) return LibraryError{"audio attachment not found"};
+    return std::nullopt;
+}
+
+std::optional<LibraryError> ToneLibrary::save_project(const ToneProject& project) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (project.id.empty() || project.name.empty())
+        return LibraryError{"project ID and name are required"};
+    if (const auto error = require_audio_role(db_, project.reference_audio_id, "reference"))
+        return error;
+    if (const auto error = require_audio_role(db_, project.di_audio_id, "di")) return error;
+    QSqlQuery query(db_);
+    query.prepare("INSERT INTO tone_projects(id,name,notes,reference_audio_id,di_audio_id) "
+                  "VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                  "name=excluded.name,notes=excluded.notes,"
+                  "reference_audio_id=excluded.reference_audio_id,di_audio_id=excluded.di_audio_id");
+    query.addBindValue(qtext(project.id));
+    query.addBindValue(qtext(project.name));
+    query.addBindValue(qtext(project.notes));
+    query.addBindValue(project.reference_audio_id.empty()
+                           ? QVariant{} : QVariant{qtext(project.reference_audio_id)});
+    query.addBindValue(project.di_audio_id.empty()
+                           ? QVariant{} : QVariant{qtext(project.di_audio_id)});
+    if (!query.exec()) return sql_error(query);
+    return std::nullopt;
+}
+
+LibraryResult<ToneProject> ToneLibrary::load_project(const std::string& id) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("SELECT name,notes,reference_audio_id,di_audio_id FROM tone_projects WHERE id=?");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (!query.next()) return LibraryError{"tone project not found"};
+    ToneProject project{id, utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                        utf8(query.value(2).toString()), utf8(query.value(3).toString()), {}};
+    query.finish();
+    query.prepare("SELECT id,preset_id,revision,audio_source_id,metric_profile,spectral_distance,"
+                  "dynamics_distance,level_difference_db,decision FROM project_candidates "
+                  "WHERE project_id=? ORDER BY created_at,id");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    while (query.next()) {
+        project.candidates.push_back({utf8(query.value(0).toString()), id,
+            utf8(query.value(1).toString()), query.value(2).toInt(),
+            utf8(query.value(3).toString()), utf8(query.value(4).toString()),
+            query.value(5).toDouble(), query.value(6).toDouble(),
+            query.value(7).toDouble(), utf8(query.value(8).toString())});
+    }
+    return project;
+}
+
+LibraryResult<std::vector<std::pair<std::string, std::string>>> ToneLibrary::list_projects() const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    if (!query.exec("SELECT id,name FROM tone_projects ORDER BY name COLLATE NOCASE,id"))
+        return sql_error(query);
+    std::vector<std::pair<std::string, std::string>> result;
+    while (query.next()) result.emplace_back(utf8(query.value(0).toString()),
+                                             utf8(query.value(1).toString()));
+    return result;
+}
+
+std::optional<LibraryError> ToneLibrary::append_candidate(const CandidateRecord& candidate) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (candidate.id.empty() || candidate.project_id.empty() || candidate.preset_id.empty() ||
+        candidate.revision <= 0)
+        return LibraryError{"candidate needs ID, project, preset, and saved revision"};
+    if (candidate.metric_profile != "aligned" && candidate.metric_profile != "reference")
+        return LibraryError{"candidate metric profile must be aligned or reference"};
+    if (!std::isfinite(candidate.spectral_distance) || candidate.spectral_distance < 0 ||
+        !std::isfinite(candidate.dynamics_distance) || candidate.dynamics_distance < 0 ||
+        !std::isfinite(candidate.level_difference_db))
+        return LibraryError{"candidate measurements must be finite and distances nonnegative"};
+    if (candidate.decision != "undecided" && candidate.decision != "keep" &&
+        candidate.decision != "retry")
+        return LibraryError{"candidate decision must be undecided, keep, or retry"};
+    if (const auto error = require_audio_role(db_, candidate.audio_source_id, "candidate"))
+        return error;
+    QSqlQuery query(db_);
+    query.prepare("INSERT INTO project_candidates(id,project_id,preset_id,revision,"
+                  "audio_source_id,metric_profile,spectral_distance,dynamics_distance,"
+                  "level_difference_db,decision) VALUES(?,?,?,?,?,?,?,?,?,?)");
+    query.addBindValue(qtext(candidate.id));
+    query.addBindValue(qtext(candidate.project_id));
+    query.addBindValue(qtext(candidate.preset_id));
+    query.addBindValue(candidate.revision);
+    query.addBindValue(candidate.audio_source_id.empty()
+                           ? QVariant{} : QVariant{qtext(candidate.audio_source_id)});
+    query.addBindValue(qtext(candidate.metric_profile));
+    query.addBindValue(candidate.spectral_distance);
+    query.addBindValue(candidate.dynamics_distance);
+    query.addBindValue(candidate.level_difference_db);
+    query.addBindValue(qtext(candidate.decision));
+    if (!query.exec()) return sql_error(query);
+    return std::nullopt;
+}
+
+std::optional<LibraryError> ToneLibrary::decide_candidate(const std::string& id,
+                                                           const std::string& decision) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (decision != "undecided" && decision != "keep" && decision != "retry")
+        return LibraryError{"candidate decision must be undecided, keep, or retry"};
+    QSqlQuery query(db_);
+    query.prepare("UPDATE project_candidates SET decision=? WHERE id=?");
+    query.addBindValue(qtext(decision));
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (query.numRowsAffected() != 1) return LibraryError{"candidate not found"};
     return std::nullopt;
 }
 

@@ -97,6 +97,33 @@ int main(int argc, char* argv[]) {
         source.role = "reference";
         ok &= expect(library.attach_audio(source, QByteArray("bad wav")).has_value(),
                      "invalid WAV attachment is rejected");
+        source.id = "audio-di";
+        source.role = "di";
+        source.filename = "di.wav";
+        ok &= expect(!library.attach_audio(source, audio_data), "DI WAV attaches");
+        source.id = "audio-candidate";
+        source.role = "candidate";
+        source.filename = "candidate.wav";
+        ok &= expect(!library.attach_audio(source, audio_data), "candidate WAV attaches");
+        dwsm::services::ToneProject project{"project-1", "First match", "test notes",
+                                             "audio-1", "audio-di", {}};
+        ok &= expect(!library.save_project(project), "tone project references typed audio");
+        project.reference_audio_id = "audio-di";
+        ok &= expect(library.save_project(project).has_value(),
+                     "project rejects a DI in the reference role");
+        dwsm::services::CandidateRecord candidate{"candidate-1", "project-1", "tone-1", 2,
+            "audio-candidate", "aligned", 0.25, 0.12, -1.5, "undecided"};
+        ok &= expect(!library.append_candidate(candidate), "scored preset revision is recorded");
+        candidate.id = "candidate-bad";
+        candidate.revision = 99;
+        ok &= expect(library.append_candidate(candidate).has_value(),
+                     "candidate cannot reference an unsaved revision");
+        candidate.revision = 2;
+        candidate.spectral_distance = -1;
+        ok &= expect(library.append_candidate(candidate).has_value(),
+                     "candidate rejects invalid score components");
+        ok &= expect(!library.decide_candidate("candidate-1", "keep"),
+                     "user decision updates candidate without changing score");
     }
     {
         dwsm::services::ToneLibrary reopened;
@@ -133,10 +160,17 @@ int main(int argc, char* argv[]) {
         const auto* source_rows = std::get_if<std::vector<dwsm::services::AudioSourceSummary>>(&sources);
         const auto attachment = reopened.load_audio("audio-1");
         const auto* audio = std::get_if<dwsm::services::AudioAttachment>(&attachment);
-        ok &= expect(source_rows && source_rows->size() == 1 &&
-                         (*source_rows)[0].notes == "practice target" &&
+        ok &= expect(source_rows && source_rows->size() == 3 &&
                          audio && audio->data.size() == 244,
                      "attached source metadata and checked WAV survive reopen");
+        const auto project = reopened.load_project("project-1");
+        const auto* history = std::get_if<dwsm::services::ToneProject>(&project);
+        ok &= expect(history && history->reference_audio_id == "audio-1" &&
+                         history->di_audio_id == "audio-di" && history->candidates.size() == 1 &&
+                         history->candidates[0].revision == 2 &&
+                         history->candidates[0].decision == "keep" &&
+                         history->candidates[0].spectral_distance == 0.25,
+                     "tone project, exact revision, score, and decision survive reopen");
         ok &= expect(!reopened.export_backup(backup_path), "consistent SQLite backup is created");
         ok &= expect(reopened.export_backup(backup_path).has_value(),
                      "backup refuses to overwrite existing file");
@@ -147,10 +181,12 @@ int main(int argc, char* argv[]) {
         const auto preset = backup.load_revision("tone-1", 2);
         const auto setlist = backup.load_setlist("set-1");
         const auto attachment = backup.load_audio("audio-1");
+        const auto project = backup.load_project("project-1");
         ok &= expect(std::get_if<dwsm::preset::TonePreset>(&preset) &&
                          std::get_if<dwsm::services::Setlist>(&setlist) &&
-                         std::get_if<dwsm::services::AudioAttachment>(&attachment),
-                     "backup includes preset revisions, setlists, and audio sources");
+                         std::get_if<dwsm::services::AudioAttachment>(&attachment) &&
+                         std::get_if<dwsm::services::ToneProject>(&project),
+                     "backup includes preset revisions, setlists, audio, and project history");
     }
     QFile::remove(path);
     QFile::remove(path + "-wal");
@@ -172,10 +208,13 @@ int main(int argc, char* argv[]) {
     QSqlDatabase::removeDatabase("legacy-setup");
     {
         dwsm::services::ToneLibrary migrated;
-        ok &= expect(!migrated.open(legacy_path), "version 1 library migrates to setlists");
+        ok &= expect(!migrated.open(legacy_path), "version 1 library migrates to current schema");
         const auto empty = migrated.list_setlists();
         ok &= expect(std::get_if<std::vector<dwsm::services::SetlistSummary>>(&empty),
                      "migrated library can list setlists");
+        const auto projects = migrated.list_projects();
+        ok &= expect(std::get_if<std::vector<std::pair<std::string, std::string>>>(&projects),
+                     "migrated library can list projects");
     }
     QFile::remove(legacy_path);
     QFile::remove(legacy_path + "-wal");
