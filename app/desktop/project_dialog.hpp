@@ -3,6 +3,7 @@
 #include "services/library/tone_library.hpp"
 
 #include <QDialog>
+#include <QFutureWatcher>
 
 class QComboBox;
 class QLabel;
@@ -10,6 +11,11 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+
+struct ProjectScoreResult {
+    dwsm::services::CandidateRecord candidate;
+    QString error;
+};
 
 class ProjectDialog final : public QDialog {
 public:
@@ -28,6 +34,8 @@ private:
     void refresh_history(const QString& selected = {});
     void decide(const std::string& decision);
     void mark_dirty();
+    void score_candidate();
+    void set_scoring_busy(bool busy);
 
     dwsm::services::ToneLibrary& library_;
     dwsm::services::ToneProject project_;
@@ -41,6 +49,9 @@ private:
     QPushButton* save_button_{};
     QPushButton* keep_button_{};
     QPushButton* retry_button_{};
+    QPushButton* new_button_{};
+    QPushButton* score_button_{};
+    QFutureWatcher<ProjectScoreResult> score_job_{this};
     bool loading_{};
     bool dirty_{};
 };

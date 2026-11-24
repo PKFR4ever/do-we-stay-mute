@@ -1,5 +1,11 @@
 #include "app/desktop/project_dialog.hpp"
 
+#include "dwsm/audio/mono_clip.hpp"
+#include "dwsm/matching/aligned_score.hpp"
+#include "dwsm/matching/reference_score.hpp"
+
+#include <QtConcurrent>
+
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -15,12 +21,49 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
+#include <sstream>
 #include <variant>
 #include <utility>
 
 namespace {
 QString qtext(const std::string& bytes) { return QString::fromUtf8(bytes.data(), bytes.size()); }
 std::string utf8(const QString& text) { return text.toUtf8().toStdString(); }
+
+ProjectScoreResult score_attached(dwsm::services::CandidateRecord record,
+                                  QByteArray reference_data, QByteArray candidate_data) {
+    auto decode = [](const QByteArray& data) {
+        const std::string bytes(data.constData(), static_cast<std::size_t>(data.size()));
+        std::istringstream stream(bytes, std::ios::binary);
+        return dwsm::audio::read_mono_pcm16(stream);
+    };
+    const auto reference = decode(reference_data);
+    const auto candidate = decode(candidate_data);
+    if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&reference))
+        return {{}, "Reference WAV: " + QString::fromUtf8(dwsm::audio::describe(*error))};
+    if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&candidate))
+        return {{}, "Candidate WAV: " + QString::fromUtf8(dwsm::audio::describe(*error))};
+    const auto& target_clip = std::get<dwsm::audio::MonoClip>(reference);
+    const auto& candidate_clip = std::get<dwsm::audio::MonoClip>(candidate);
+    if (record.metric_profile == "aligned") {
+        const auto scored = dwsm::matching::score_aligned(target_clip, candidate_clip);
+        if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&scored))
+            return {{}, "Aligned score: " + QString::fromUtf8(dwsm::matching::describe(*error))};
+        const auto& value = std::get<dwsm::matching::AlignedScore>(scored);
+        record.spectral_distance = value.spectral_loss;
+        record.dynamics_distance = value.envelope_loss;
+        record.level_difference_db = value.level_difference_db;
+    } else {
+        const auto scored = dwsm::matching::score_reference(target_clip, candidate_clip);
+        if (const auto* error = std::get_if<dwsm::matching::ReferenceError>(&scored))
+            return {{}, "Reference score: " + QString::fromUtf8(dwsm::matching::describe(*error))};
+        const auto& value = std::get<dwsm::matching::ReferenceScore>(scored);
+        record.spectral_distance = value.band_distance;
+        record.dynamics_distance = value.dynamics_distance_db;
+        record.level_difference_db = value.level_difference_db;
+        record.attack_distance = value.onset_distance_hz;
+    }
+    return {std::move(record), {}};
+}
 }
 
 ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* parent)
@@ -36,9 +79,9 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     auto* top = new QHBoxLayout;
     project_choice_ = new QComboBox;
     project_choice_->setAccessibleName("Choose local tone project");
-    auto* new_button = new QPushButton("New project");
+    new_button_ = new QPushButton("New project");
     top->addWidget(project_choice_, 1);
-    top->addWidget(new_button);
+    top->addWidget(new_button_);
     layout->addLayout(top);
 
     auto* form = new QFormLayout;
@@ -62,8 +105,10 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     history_->setAccessibleName("Scored local candidates");
     layout->addWidget(history_, 1);
     auto* decisions = new QHBoxLayout;
+    score_button_ = new QPushButton("Score attached candidate");
     keep_button_ = new QPushButton("Keep this");
     retry_button_ = new QPushButton("Try again");
+    decisions->addWidget(score_button_);
     decisions->addWidget(keep_button_);
     decisions->addWidget(retry_button_);
     decisions->addStretch();
@@ -82,7 +127,30 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
             project_choice_->setCurrentIndex(project_choice_->findData(qtext(project_.id)));
         }
     });
-    connect(new_button, &QPushButton::clicked, this, [this] { create_new(); });
+    connect(new_button_, &QPushButton::clicked, this, [this] { create_new(); });
+    connect(score_button_, &QPushButton::clicked, this, [this] { score_candidate(); });
+    connect(&score_job_, &QFutureWatcher<ProjectScoreResult>::finished, this, [this] {
+        set_scoring_busy(false);
+        const auto result = score_job_.result();
+        if (!result.error.isEmpty()) {
+            status_->setText("Candidate rejected: " + result.error);
+            return;
+        }
+        if (result.candidate.project_id != project_.id) {
+            status_->setText("Project changed during analysis; score was not saved.");
+            return;
+        }
+        if (const auto error = library_.append_candidate(result.candidate)) {
+            status_->setText("Cannot save candidate: " + qtext(error->message));
+            return;
+        }
+        const auto loaded = library_.load_project(project_.id);
+        if (const auto* project = std::get_if<dwsm::services::ToneProject>(&loaded)) {
+            project_.candidates = project->candidates;
+            refresh_history(qtext(result.candidate.id));
+        }
+        status_->setText("Offline score and exact local revision saved. Audition before choosing keep or retry.");
+    });
     connect(save_button_, &QPushButton::clicked, this, [this] { save(); });
     connect(name_, &QLineEdit::textChanged, this, [this] { mark_dirty(); });
     connect(notes_, &QPlainTextEdit::textChanged, this, [this] { mark_dirty(); });
@@ -170,6 +238,7 @@ bool ProjectDialog::load_selected() {
         loading_ = false;
         dirty_ = false;
         save_button_->setEnabled(false);
+        score_button_->setEnabled(false);
         status_->setText("Create a local project to organize a reference and candidate history.");
         return true;
     }
@@ -190,6 +259,7 @@ bool ProjectDialog::load_selected() {
     loading_ = false;
     dirty_ = false;
     save_button_->setEnabled(false);
+    score_button_->setEnabled(true);
     status_->setText("Loaded local project. Candidate choices never change device slots.");
     return true;
 }
@@ -231,6 +301,7 @@ void ProjectDialog::create_new() {
     loading_ = false;
     dirty_ = true;
     save_button_->setEnabled(true);
+    score_button_->setEnabled(true);
     status_->setText("New project is unsaved. Choose attached sources and save locally.");
 }
 
@@ -278,6 +349,105 @@ void ProjectDialog::mark_dirty() {
     dirty_ = true;
     save_button_->setEnabled(true);
     status_->setText("Unsaved local project changes.");
+}
+
+void ProjectDialog::set_scoring_busy(bool busy) {
+    project_choice_->setEnabled(!busy);
+    new_button_->setEnabled(!busy);
+    name_->setEnabled(!busy);
+    notes_->setEnabled(!busy);
+    reference_->setEnabled(!busy);
+    di_->setEnabled(!busy);
+    save_button_->setEnabled(!busy && dirty_);
+    score_button_->setEnabled(!busy && !project_.id.empty());
+}
+
+void ProjectDialog::score_candidate() {
+    if (score_job_.isRunning() || project_.id.empty()) return;
+    if (dirty_ && !save()) return;
+    if (project_.reference_audio_id.empty()) {
+        status_->setText("Choose a reference WAV and save the project first.");
+        return;
+    }
+    const auto presets = library_.search();
+    const auto* rows = std::get_if<std::vector<dwsm::services::PresetSummary>>(&presets);
+    if (!rows) {
+        status_->setText("Cannot list local presets for scoring.");
+        return;
+    }
+    struct Choice { QString label; std::string preset_id; std::string audio_id; };
+    std::vector<Choice> choices;
+    QStringList labels;
+    for (const auto& preset : *rows) {
+        const auto sources = library_.audio_sources(preset.id);
+        const auto* audio = std::get_if<std::vector<dwsm::services::AudioSourceSummary>>(&sources);
+        if (!audio) continue;
+        for (const auto& source : *audio) {
+            if (source.role != "candidate") continue;
+            const auto label = qtext(source.filename) + " - " + qtext(preset.name) +
+                               " [" + qtext(source.id) + "]";
+            labels << label;
+            choices.push_back({label, preset.id, source.id});
+        }
+    }
+    if (choices.empty()) {
+        status_->setText("Attach a candidate wet WAV to a local preset first (Library > Audio sources).");
+        return;
+    }
+    bool accepted = false;
+    const auto chosen = QInputDialog::getItem(this, "Score candidate", "Candidate wet WAV:",
+                                              labels, 0, false, &accepted);
+    if (!accepted) return;
+    const auto index = labels.indexOf(chosen);
+    if (index < 0) return;
+    const auto& choice = choices[static_cast<std::size_t>(index)];
+    const auto revisions = library_.revision_numbers(choice.preset_id);
+    const auto* numbers = std::get_if<std::vector<int>>(&revisions);
+    if (!numbers || numbers->empty()) {
+        status_->setText("Candidate preset has no saved revisions.");
+        return;
+    }
+    QStringList revision_labels;
+    for (const int revision : *numbers) revision_labels << QString::number(revision);
+    const auto selected_revision = QInputDialog::getItem(this, "Exact preset revision",
+        "Which saved revision produced this WAV?", revision_labels, 0, false, &accepted);
+    if (!accepted) return;
+    const int revision = selected_revision.toInt();
+    const auto profile = QInputDialog::getItem(this, "Comparison profile", "Recordings:",
+        {"Different performances - reference", "Same DI performance - aligned"},
+        0, false, &accepted);
+    if (!accepted) return;
+    const bool aligned = profile.startsWith("Same DI");
+    const QString confirmation = aligned
+        ? "Confirm both wet WAVs render the same DI performance, and the candidate WAV was "
+          "made with the selected saved preset revision. These claims cannot be verified from audio alone."
+        : "Confirm the candidate WAV was made with the selected saved preset revision. "
+          "Reference scores are approximate for different performances; audition before deciding.";
+    if (QMessageBox::question(this, "Confirm score inputs", confirmation,
+                              QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+    const auto reference = library_.load_audio(project_.reference_audio_id);
+    const auto candidate = library_.load_audio(choice.audio_id);
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&reference)) {
+        status_->setText("Reference attachment: " + qtext(error->message));
+        return;
+    }
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&candidate)) {
+        status_->setText("Candidate attachment: " + qtext(error->message));
+        return;
+    }
+    dwsm::services::CandidateRecord record;
+    record.id = utf8(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    record.project_id = project_.id;
+    record.preset_id = choice.preset_id;
+    record.revision = revision;
+    record.audio_source_id = choice.audio_id;
+    record.metric_profile = aligned ? "aligned" : "reference";
+    record.decision = "undecided";
+    status_->setText("Scoring two verified local WAV attachments on a worker...");
+    set_scoring_busy(true);
+    score_job_.setFuture(QtConcurrent::run(score_attached, std::move(record),
+        std::get<dwsm::services::AudioAttachment>(reference).data,
+        std::get<dwsm::services::AudioAttachment>(candidate).data));
 }
 
 void ProjectDialog::reject() {
