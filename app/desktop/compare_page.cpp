@@ -158,7 +158,7 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
         lines << "Pitch, riff, pickup, overdubs, vocals/drums, and stereo production can change these estimates.";
         return with_overview(lines.join('\n'), true, target_clip, candidate_clip);
     }
-    const auto score = dwsm::matching::score_aligned(target_clip, candidate_clip);
+    const auto score = dwsm::matching::score_aligned_resampled(target_clip, candidate_clip);
     if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&score))
         return with_overview("Cannot score: " +
                              QString::fromUtf8(dwsm::matching::describe(*error)),
@@ -166,6 +166,9 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
     const auto result = std::get<dwsm::matching::AlignedScore>(score);
     const auto rate = target_clip.sample_rate;
     QStringList lines;
+    if (target_clip.sample_rate != candidate_clip.sample_rate)
+        lines << QString("Candidate resampled from %1 Hz to %2 Hz for analysis.")
+                     .arg(candidate_clip.sample_rate).arg(rate);
     lines << QString("Candidate lag: %1 ms (%2 frames)")
                  .arg(1000.0 * result.candidate_lag_frames / rate, 0, 'f', 1)
                  .arg(result.candidate_lag_frames);
@@ -189,8 +192,9 @@ PlaybackFiles prepare_files(const QString& target_path, const QString& candidate
         return {{}, {}, "Target: " + QString::fromUtf8(dwsm::audio::describe(*error))};
     if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&candidate))
         return {{}, {}, "Candidate: " + QString::fromUtf8(dwsm::audio::describe(*error))};
-    const auto result = dwsm::audio::prepare_ab_playback(std::get<dwsm::audio::MonoClip>(target),
-                                                          std::get<dwsm::audio::MonoClip>(candidate));
+    const auto result = dwsm::audio::prepare_ab_playback_resampled(
+        std::get<dwsm::audio::MonoClip>(target),
+        std::get<dwsm::audio::MonoClip>(candidate));
     if (const auto* error = std::get_if<dwsm::audio::PlaybackPrepError>(&result))
         return {{}, {}, QString::fromUtf8(dwsm::audio::describe(*error))};
     const auto& matched = std::get<dwsm::audio::MatchedPlayback>(result);

@@ -10,6 +10,7 @@ add_library(dwsm_core STATIC
     core/src/audio/wav_info.cpp
     core/src/audio/wav_levels.cpp
     core/src/audio/mono_clip.cpp
+    core/src/audio/resample.cpp
     core/src/audio/ab_playback.cpp
     core/src/matching/aligned_score.cpp
     core/src/matching/reference_score.cpp
@@ -117,6 +118,9 @@ if(BUILD_TESTING)
     add_executable(aligned_score_tests tests/aligned_score_tests.cpp)
     target_link_libraries(aligned_score_tests PRIVATE dwsm_core)
     add_test(NAME aligned_score_tests COMMAND aligned_score_tests)
+    add_executable(resample_tests tests/resample_tests.cpp)
+    target_link_libraries(resample_tests PRIVATE dwsm_core)
+    add_test(NAME resample_tests COMMAND resample_tests)
     add_executable(reference_score_tests tests/reference_score_tests.cpp)
     target_link_libraries(reference_score_tests PRIVATE dwsm_core)
     add_test(NAME reference_score_tests COMMAND reference_score_tests)

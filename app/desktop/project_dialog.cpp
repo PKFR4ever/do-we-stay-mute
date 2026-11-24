@@ -49,10 +49,12 @@ ProjectScoreResult score_attached(dwsm::services::CandidateRecord record,
     const auto& candidate_clip = std::get<dwsm::audio::MonoClip>(candidate);
     QStringList warnings;
     if (record.metric_profile == "aligned") {
-        const auto scored = dwsm::matching::score_aligned(target_clip, candidate_clip);
+        const auto scored = dwsm::matching::score_aligned_resampled(target_clip, candidate_clip);
         if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&scored))
             return {{}, "Aligned score: " + QString::fromUtf8(dwsm::matching::describe(*error))};
         const auto& value = std::get<dwsm::matching::AlignedScore>(scored);
+        if (target_clip.sample_rate != candidate_clip.sample_rate)
+            warnings << "candidate resampled to reference rate for analysis";
         record.spectral_distance = value.spectral_loss;
         record.dynamics_distance = value.envelope_loss;
         record.level_difference_db = value.level_difference_db;

@@ -1,4 +1,5 @@
 #include "dwsm/audio/ab_playback.hpp"
+#include "dwsm/audio/resample.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -37,6 +38,16 @@ int main() {
     if (!std::holds_alternative<dwsm::audio::PlaybackPrepError>(clipped) ||
         std::get<dwsm::audio::PlaybackPrepError>(clipped) != dwsm::audio::PlaybackPrepError::clipping)
         return 1;
+    candidate.samples[0] = 0.0f;
+    const auto candidate_44100 = dwsm::audio::resample_mono(candidate, 44100);
+    if (!std::holds_alternative<dwsm::audio::MonoClip>(candidate_44100)) return 1;
+    const auto mixed = dwsm::audio::prepare_ab_playback_resampled(
+        target, std::get<dwsm::audio::MonoClip>(candidate_44100));
+    if (!std::holds_alternative<dwsm::audio::MatchedPlayback>(mixed)) return 1;
+    const auto& mixed_audio = std::get<dwsm::audio::MatchedPlayback>(mixed);
+    if (mixed_audio.sample_rate != 48000 || mixed_audio.target.size() != 48000 ||
+        mixed_audio.candidate.size() != 48000 ||
+        std::abs(mixed_audio.original_level_difference_db + 6.0206) > 0.02) return 1;
     std::cout << "A/B playback preparation tests passed\n";
     return 0;
 }

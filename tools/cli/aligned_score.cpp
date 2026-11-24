@@ -34,13 +34,17 @@ int main(int argc, char** argv) {
         std::cerr << "Candidate: " << dwsm::audio::describe(*error) << '\n';
         return 2;
     }
-    const auto result = dwsm::matching::score_aligned(std::get<dwsm::audio::MonoClip>(target),
-                                                       std::get<dwsm::audio::MonoClip>(candidate));
+    const auto& target_clip = std::get<dwsm::audio::MonoClip>(target);
+    const auto& candidate_clip = std::get<dwsm::audio::MonoClip>(candidate);
+    const auto result = dwsm::matching::score_aligned_resampled(target_clip, candidate_clip);
     if (const auto* error = std::get_if<dwsm::matching::ScoreError>(&result)) {
         std::cerr << "Cannot score: " << dwsm::matching::describe(*error) << '\n';
         return 2;
     }
     const auto& score = std::get<dwsm::matching::AlignedScore>(result);
+    if (target_clip.sample_rate != candidate_clip.sample_rate)
+        std::cout << "Candidate resampled for analysis from " << candidate_clip.sample_rate
+                  << " Hz to " << target_clip.sample_rate << " Hz; source files unchanged.\n";
     std::cout << std::fixed << std::setprecision(4)
               << "Candidate lag: " << score.candidate_lag_frames << " frames\n"
               << "Overlap: " << score.overlap_frames << " frames\n"

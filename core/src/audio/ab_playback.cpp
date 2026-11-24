@@ -1,4 +1,5 @@
 #include "dwsm/audio/ab_playback.hpp"
+#include "dwsm/audio/resample.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,20 @@ PlaybackPrepResult prepare_ab_playback(const MonoClip& target, const MonoClip& c
                            20.0 * std::log10(b.rms / a.rms)};
 }
 
+PlaybackPrepResult prepare_ab_playback_resampled(const MonoClip& target,
+                                                const MonoClip& candidate) {
+    if (target.sample_rate == candidate.sample_rate)
+        return prepare_ab_playback(target, candidate);
+    if (target.sample_rate < 8000 || target.sample_rate > 192000 ||
+        candidate.sample_rate < 8000 || candidate.sample_rate > 192000)
+        return PlaybackPrepError::invalid_rate;
+    if (stats(candidate.samples).clipped) return PlaybackPrepError::clipping;
+    const auto converted = resample_mono(candidate, target.sample_rate);
+    if (std::holds_alternative<ResampleError>(converted))
+        return PlaybackPrepError::resampling_failed;
+    return prepare_ab_playback(target, std::get<MonoClip>(converted));
+}
+
 bool write_mono_pcm16_wav(std::ostream& stream, std::uint32_t rate,
                           const std::vector<std::int16_t>& samples) {
     if (rate == 0 || rate > std::numeric_limits<std::uint32_t>::max() / 2 ||
@@ -84,6 +99,7 @@ const char* describe(PlaybackPrepError error) noexcept {
     case PlaybackPrepError::silence: return "one audio file is nearly silent";
     case PlaybackPrepError::clipping: return "one audio file contains full-scale or invalid samples";
     case PlaybackPrepError::invalid_rate: return "playback supports 8 kHz to 192 kHz";
+    case PlaybackPrepError::resampling_failed: return "candidate could not be resampled for playback";
     }
     return "unknown playback preparation error";
 }

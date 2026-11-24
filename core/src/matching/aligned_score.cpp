@@ -1,4 +1,5 @@
 #include "dwsm/matching/aligned_score.hpp"
+#include "dwsm/audio/resample.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -169,6 +170,20 @@ ScoreResult score_aligned(const audio::MonoClip& target, const audio::MonoClip& 
                         20.0 * std::log10(aligned_candidate_rms / aligned_target_rms)};
 }
 
+ScoreResult score_aligned_resampled(const audio::MonoClip& target,
+                                   const audio::MonoClip& candidate) {
+    if (target.sample_rate == candidate.sample_rate) return score_aligned(target, candidate);
+    if (target.sample_rate < 8000 || target.sample_rate > 192000 ||
+        candidate.sample_rate < 8000 || candidate.sample_rate > 192000)
+        return ScoreError::unsupported_rate;
+    // A clipped source can fall below full scale after filtering; keep the raw-file check.
+    if (stats(candidate.samples).clipped) return ScoreError::candidate_clipped;
+    const auto converted = audio::resample_mono(candidate, target.sample_rate);
+    if (std::holds_alternative<audio::ResampleError>(converted))
+        return ScoreError::resampling_failed;
+    return score_aligned(target, std::get<audio::MonoClip>(converted));
+}
+
 const char* describe(ScoreError error) noexcept {
     switch (error) {
     case ScoreError::rate_mismatch: return "sample rates differ";
@@ -180,6 +195,7 @@ const char* describe(ScoreError error) noexcept {
     case ScoreError::target_clipped: return "target has full-scale samples";
     case ScoreError::candidate_clipped: return "candidate has full-scale samples";
     case ScoreError::no_alignment: return "envelopes do not show a reliable same-performance alignment";
+    case ScoreError::resampling_failed: return "candidate could not be resampled for analysis";
     }
     return "unknown aligned-score error";
 }

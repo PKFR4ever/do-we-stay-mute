@@ -26,12 +26,17 @@ enum class ScoreError {
     target_clipped,
     candidate_clipped,
     no_alignment,
+    resampling_failed,
 };
 
 using ScoreResult = std::variant<AlignedScore, ScoreError>;
 
 // Same-performance target and candidate only. Pure offline analysis; no hardware writes.
 ScoreResult score_aligned(const audio::MonoClip& target, const audio::MonoClip& candidate);
+// Resample a mismatched-rate candidate offline before the same-performance score.
+// Reported lag/overlap are in target-rate frames. Original clips are unchanged.
+ScoreResult score_aligned_resampled(const audio::MonoClip& target,
+                                   const audio::MonoClip& candidate);
 const char* describe(ScoreError error) noexcept;
 
 } // namespace dwsm::matching
