@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardPaths>
@@ -154,8 +155,9 @@ int main(int argc, char* argv[]) {
     side_layout->setSpacing(15);
     auto* brand = new QLabel("do we stay mute\nor raise our voice?");
     brand->setObjectName("brand");
-    auto* note = new QLabel("a little tool for making noise.");
+    auto* note = new QLabel("a little tool for making noise.\nAlt+1-5: switch pages");
     note->setObjectName("sidebarNote");
+    note->setWordWrap(true);
     auto* navigation = new QListWidget;
     navigation->setAccessibleName("Pages");
     navigation->setFocusPolicy(Qt::StrongFocus);
@@ -166,7 +168,8 @@ int main(int argc, char* argv[]) {
         auto* item = new QListWidgetItem(QString::fromUtf8(info.title) + "\n" +
                                          QString::fromUtf8(info.function), navigation);
         item->setSizeHint(QSize(220, 62));
-        item->setToolTip(QString::fromUtf8(info.function));
+        item->setToolTip(QString("%1 (Alt+%2)")
+                             .arg(QString::fromUtf8(info.function)).arg(index + 1));
         stack->addWidget(index == 4 ? static_cast<QWidget*>(new LibraryPage(library_path))
                                     : index == 3 ? static_cast<QWidget*>(new DevicePage)
                                     : index == 0 ? static_cast<QWidget*>(
@@ -179,6 +182,15 @@ int main(int argc, char* argv[]) {
     }
     QObject::connect(navigation, &QListWidget::currentRowChanged,
                      stack, &QStackedWidget::setCurrentIndex);
+    for (std::size_t index = 0; index < pages.size(); ++index) {
+        auto* shortcut = new QShortcut(QKeySequence(QString("Alt+%1").arg(index + 1)),
+                                      &window);
+        QObject::connect(shortcut, &QShortcut::activated, &window,
+                         [navigation, index] {
+            navigation->setCurrentRow(static_cast<int>(index));
+            navigation->setFocus(Qt::ShortcutFocusReason);
+        });
+    }
     navigation->setCurrentRow(selected_page);
     side_layout->addWidget(brand);
     side_layout->addWidget(note);

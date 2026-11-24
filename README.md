@@ -94,3 +94,5 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 `build/Debug/wav_split.exe path/to/stereo.wav path/to/new-left.wav path/to/new-right.wav` extracts the exact left and right samples into separate mono PCM16 WAVs. It is useful after a manual `Dry`/`Effect` recording, where the left output is the selected dry channel and the right output is the selected effected channel. It does not infer channel roles from audio, change the source, access hardware, or overwrite output files.
 
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
+
+The desktop sidebar shows Alt+1 through Alt+5 shortcuts for switching among its five pages; each page item also lists its shortcut in a tooltip.
