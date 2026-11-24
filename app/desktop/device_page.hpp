@@ -2,6 +2,7 @@
 
 #include <QFutureWatcher>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 class QLabel;
@@ -21,11 +22,14 @@ public:
     explicit DevicePage(QWidget* parent = nullptr);
 
 private:
-    void refresh();
+    void refresh(bool manual = false);
     void render(const DeviceInventory& inventory);
 
     QFutureWatcher<DeviceInventory> probe_;
+    QTimer poll_{this};
     QLabel* status_{};
     QPlainTextEdit* details_{};
     QPushButton* refresh_button_{};
+    bool has_inventory_{};
+    bool had_all_endpoints_{};
 };

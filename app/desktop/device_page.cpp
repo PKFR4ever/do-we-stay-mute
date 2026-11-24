@@ -93,17 +93,19 @@ DevicePage::DevicePage(QWidget* parent) : QWidget(parent), probe_(this) {
     layout->addLayout(button_row);
     layout->addWidget(caveat);
 
-    connect(refresh_button_, &QPushButton::clicked, this, [this] { refresh(); });
+    connect(refresh_button_, &QPushButton::clicked, this, [this] { refresh(true); });
     connect(&probe_, &QFutureWatcher<DeviceInventory>::finished, this, [this] {
         render(probe_.result());
     });
+    poll_.setInterval(3000);
+    connect(&poll_, &QTimer::timeout, this, [this] { refresh(); });
+    poll_.start();
     refresh();
 }
 
-void DevicePage::refresh() {
+void DevicePage::refresh(bool manual) {
     if (probe_.isRunning()) return;
-    details_->clear();
-    status_->setText("Checking Windows endpoints...");
+    if (manual) status_->setText("Checking Windows endpoints...");
     refresh_button_->setEnabled(false);
     probe_.setFuture(QtConcurrent::run(read_inventory));
 }
@@ -118,5 +120,29 @@ void DevicePage::render(const DeviceInventory& inventory) {
     };
     lines.append(inventory.errors);
     details_->setPlainText(lines.join('\n'));
-    status_->setText("Windows endpoint inventory refreshed. No port was opened by this probe.");
+    const bool all_endpoints = !inventory.midi_inputs.isEmpty() &&
+        !inventory.midi_outputs.isEmpty() && !inventory.audio_inputs.isEmpty() &&
+        !inventory.audio_outputs.isEmpty();
+    const bool any_endpoints = !inventory.midi_inputs.isEmpty() ||
+        !inventory.midi_outputs.isEmpty() || !inventory.audio_inputs.isEmpty() ||
+        !inventory.audio_outputs.isEmpty();
+    QString message;
+    if (!inventory.errors.isEmpty()) {
+        message = "Endpoint query was incomplete; the previous local library remains available.";
+    } else if (has_inventory_ && had_all_endpoints_ && !all_endpoints) {
+        message = "Ampero One endpoints disappeared or became incomplete. Check USB and driver state.";
+    } else if (has_inventory_ && !had_all_endpoints_ && all_endpoints) {
+        message = "Ampero One MIDI and audio endpoints appeared again.";
+    } else if (all_endpoints) {
+        message = "Ampero One MIDI and audio endpoints are listed by Windows.";
+    } else if (any_endpoints) {
+        message = "Only some Ampero One endpoints are listed; check USB and driver state.";
+    } else {
+        message = "No Ampero One endpoints are listed; local presets remain available.";
+    }
+    if (inventory.errors.isEmpty()) {
+        has_inventory_ = true;
+        had_all_endpoints_ = all_endpoints;
+    }
+    status_->setText(message + " Read-only check; no port was opened.");
 }
