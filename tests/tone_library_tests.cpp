@@ -132,6 +132,13 @@ int main(int argc, char* argv[]) {
         candidate.attack_distance = -0.5;
         ok &= expect(library.append_candidate(candidate).has_value(),
                      "candidate rejects negative attack distance");
+        const auto branched = library.branch_revision("tone-1", 2, "branch-1",
+                                                      "From candidate");
+        ok &= expect(std::get_if<int>(&branched) && std::get<int>(branched) == 1,
+                     "exact candidate revision starts an independent local branch");
+        ok &= expect(std::holds_alternative<dwsm::services::LibraryError>(
+                         library.branch_revision("tone-1", 2, "branch-1", "Overwrite")),
+                     "branch refuses an existing destination ID");
         ok &= expect(!library.decide_candidate("candidate-1", "keep"),
                      "user decision updates candidate without changing score");
     }
@@ -144,15 +151,20 @@ int main(int argc, char* argv[]) {
         const auto latest = reopened.load("tone-1");
         const auto older = reopened.load_revision("tone-1", 2);
         const auto copied = reopened.load("tone-2");
+        const auto branch = reopened.load("branch-1");
         const auto* current = std::get_if<dwsm::preset::TonePreset>(&latest);
         const auto* snapshot = std::get_if<dwsm::preset::TonePreset>(&older);
         const auto* duplicate = std::get_if<dwsm::preset::TonePreset>(&copied);
+        const auto* branch_preset = std::get_if<dwsm::preset::TonePreset>(&branch);
         ok &= expect(current && current->name == "First name" &&
                          current->notes == "original", "restored revision survives reopen");
         ok &= expect(snapshot && snapshot->name == "Second name" &&
                          snapshot->notes == "edited", "intermediate snapshot survives restore");
         ok &= expect(duplicate && duplicate->name == "Copy name" &&
                          duplicate->notes == "edited", "duplicate survives reopen");
+        ok &= expect(branch_preset && branch_preset->name == "From candidate" &&
+                         branch_preset->notes == "edited",
+                     "branch retains historical revision content after reopen");
         const auto favorites = reopened.search({}, {}, true);
         const auto* favorite_rows =
             std::get_if<std::vector<dwsm::services::PresetSummary>>(&favorites);

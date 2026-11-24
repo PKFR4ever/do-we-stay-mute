@@ -38,6 +38,8 @@ SQLite schema v5 adds `ToneProject` records and append-only candidate history in
 
 **Archive this project** creates a new standalone folder with `project.json`, every linked and integrity-checked WAV, and each exact preset revision referenced by the candidate history. It refuses to overwrite a destination and writes through a temporary sibling folder before finalizing. The archive is for inspection and transfer; importing it into a library is not implemented yet.
 
+**Continue from here** on a candidate creates a new editable local preset from that candidate's saved revision, even when the source preset has newer revisions. The original history and device state remain untouched.
+
 For an attached PCM16 WAV, **Measure levels** reports each channel's RMS and peak in dBFS plus full-scale sample counts. The numeric analysis runs on a worker after the attachment's size and SHA-256 are checked. Compare preset levels only when the recordings used the same DI, routing, and gain settings; digital RMS alone does not establish equal perceived loudness or a safe hardware output level.
 
 The desktop library's **Compare revisions** action shows changed JSON paths and exact before/after values for two local snapshots, including raw integer parameter strings. This is a content diff; audio A/B still requires two rendered WAVs and is not inferred from preset values.

@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include <sstream>
+#include <algorithm>
 #include <variant>
 #include <utility>
 
@@ -114,9 +115,11 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     score_button_ = new QPushButton("Score attached candidate");
     keep_button_ = new QPushButton("Keep this");
     retry_button_ = new QPushButton("Try again");
+    branch_button_ = new QPushButton("Continue from here");
     decisions->addWidget(score_button_);
     decisions->addWidget(keep_button_);
     decisions->addWidget(retry_button_);
+    decisions->addWidget(branch_button_);
     decisions->addStretch();
     layout->addLayout(decisions);
     status_ = new QLabel;
@@ -167,9 +170,11 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
         const bool selected = history_->currentItem() != nullptr;
         keep_button_->setEnabled(selected);
         retry_button_->setEnabled(selected);
+        branch_button_->setEnabled(selected);
     });
     connect(keep_button_, &QPushButton::clicked, this, [this] { decide("keep"); });
     connect(retry_button_, &QPushButton::clicked, this, [this] { decide("retry"); });
+    connect(branch_button_, &QPushButton::clicked, this, [this] { branch_candidate(); });
     connect(close, &QDialogButtonBox::rejected, this, &ProjectDialog::reject);
 
     refresh_sources();
@@ -337,6 +342,7 @@ void ProjectDialog::refresh_history(const QString& selected) {
     if (!history_->currentItem() && history_->count()) history_->setCurrentRow(0);
     keep_button_->setEnabled(history_->currentItem() != nullptr);
     retry_button_->setEnabled(history_->currentItem() != nullptr);
+    branch_button_->setEnabled(history_->currentItem() != nullptr);
 }
 
 void ProjectDialog::decide(const std::string& decision) {
@@ -371,6 +377,33 @@ void ProjectDialog::set_scoring_busy(bool busy) {
     save_button_->setEnabled(!busy && dirty_);
     score_button_->setEnabled(!busy && !project_.id.empty());
     archive_button_->setEnabled(!busy && !project_.id.empty());
+    branch_button_->setEnabled(!busy && history_->currentItem() != nullptr);
+}
+
+void ProjectDialog::branch_candidate() {
+    if (!history_->currentItem() || score_job_.isRunning()) return;
+    const auto candidate_id = utf8(history_->currentItem()->data(Qt::UserRole).toString());
+    const auto found = std::find_if(project_.candidates.begin(), project_.candidates.end(),
+        [&](const auto& candidate) { return candidate.id == candidate_id; });
+    if (found == project_.candidates.end()) return;
+    const auto snapshot = library_.load_revision(found->preset_id, found->revision);
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&snapshot)) {
+        status_->setText("Cannot load candidate revision: " + qtext(error->message));
+        return;
+    }
+    const auto suggested = qtext(std::get<dwsm::preset::TonePreset>(snapshot).name) + " - branch";
+    bool accepted = false;
+    const auto name = QInputDialog::getText(this, "Continue from this candidate",
+        "New local preset name:", QLineEdit::Normal, suggested, &accepted).trimmed();
+    if (!accepted || name.isEmpty()) return;
+    const auto id = utf8(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    const auto saved = library_.branch_revision(found->preset_id, found->revision, id, utf8(name));
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&saved)) {
+        QMessageBox::warning(this, "Continue from candidate", qtext(error->message));
+        return;
+    }
+    status_->setText("New local preset '" + name + "' was created from candidate revision " +
+                     QString::number(found->revision) + ". Open the tone editor to change it.");
 }
 
 void ProjectDialog::export_archive() {

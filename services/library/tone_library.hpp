@@ -101,6 +101,9 @@ public:
     LibraryResult<int> restore_revision(const std::string& id, int revision);
     LibraryResult<int> duplicate(const std::string& id, const std::string& new_id,
                                  const std::string& new_name);
+    LibraryResult<int> branch_revision(const std::string& id, int revision,
+                                       const std::string& new_id,
+                                       const std::string& new_name);
     std::optional<LibraryError> set_favorite(const std::string& id, bool favorite);
     LibraryResult<std::vector<PresetSummary>> search(const std::string& text = {},
                                                      const std::string& tag = {},

@@ -292,14 +292,25 @@ LibraryResult<int> ToneLibrary::restore_revision(const std::string& id, int revi
 
 LibraryResult<int> ToneLibrary::duplicate(const std::string& id, const std::string& new_id,
                                          const std::string& new_name) {
+    const auto revisions = revision_numbers(id);
+    if (const auto* error = std::get_if<LibraryError>(&revisions)) return *error;
+    const auto* numbers = std::get_if<std::vector<int>>(&revisions);
+    if (!numbers || numbers->empty()) return LibraryError{"source preset has no saved revision"};
+    return branch_revision(id, numbers->front(), new_id, new_name);
+}
+
+LibraryResult<int> ToneLibrary::branch_revision(const std::string& id, int revision,
+                                               const std::string& new_id,
+                                               const std::string& new_name) {
     if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (new_id.empty() || new_name.empty()) return LibraryError{"branch ID and name are required"};
     QSqlQuery query(db_);
     query.prepare("SELECT 1 FROM presets WHERE id = ?");
     query.addBindValue(qtext(new_id));
     if (!query.exec()) return sql_error(query);
     if (query.next()) return LibraryError{"new preset ID already exists"};
     query.finish();
-    const auto source = load(id);
+    const auto source = load_revision(id, revision);
     if (const auto* error = std::get_if<LibraryError>(&source)) return *error;
     auto copy = std::get<preset::TonePreset>(source);
     copy.id = new_id;

@@ -37,6 +37,7 @@ private:
     void score_candidate();
     void set_scoring_busy(bool busy);
     void export_archive();
+    void branch_candidate();
 
     dwsm::services::ToneLibrary& library_;
     dwsm::services::ToneProject project_;
@@ -50,6 +51,7 @@ private:
     QPushButton* save_button_{};
     QPushButton* keep_button_{};
     QPushButton* retry_button_{};
+    QPushButton* branch_button_{};
     QPushButton* new_button_{};
     QPushButton* score_button_{};
     QPushButton* archive_button_{};
