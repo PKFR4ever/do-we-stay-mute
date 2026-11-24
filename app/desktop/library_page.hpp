@@ -3,6 +3,7 @@
 #include "services/library/tone_library.hpp"
 
 #include <QWidget>
+#include <QFutureWatcher>
 
 class QCheckBox;
 class QLabel;
@@ -24,10 +25,13 @@ private:
     void duplicate_current();
     void toggle_favorite();
     void restore_current();
+    void export_backup();
     void show_error(const QString& message);
     QString current_id() const;
 
     dwsm::services::ToneLibrary library_;
+    QString database_path_;
+    QFutureWatcher<std::optional<dwsm::services::LibraryError>> backup_job_;
     QLineEdit* search_{};
     QLineEdit* tag_{};
     QCheckBox* favorites_{};
@@ -38,5 +42,6 @@ private:
     QPushButton* duplicate_button_{};
     QPushButton* favorite_button_{};
     QPushButton* restore_button_{};
+    QPushButton* backup_button_{};
     bool ready_{};
 };

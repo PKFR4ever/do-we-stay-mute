@@ -25,6 +25,7 @@ void usage() {
                  "       library_cli <db.sqlite> duplicate <id> <new-id> <new-name>\n"
                  "       library_cli <db.sqlite> favorite <id> on|off\n"
                  "       library_cli <db.sqlite> restore <id> <revision>\n"
+                 "       library_cli <db.sqlite> backup <new-backup.sqlite>\n"
                  "Local SQLite tone library only; no device access.\n";
 }
 
@@ -143,6 +144,7 @@ int wmain(int argc, wchar_t* argv[]) {
           (command == L"show" && (argc == 4 || argc == 6)) ||
           (command == L"duplicate" && argc == 6) ||
           (command == L"favorite" && argc == 5) ||
+          (command == L"backup" && argc == 4) ||
           (command == L"restore" && argc == 5))) {
         usage();
         return 2;
@@ -159,6 +161,14 @@ int wmain(int argc, wchar_t* argv[]) {
     if (command == L"import") return import_file(library, argv[3]);
     if (command == L"list") return list(library, argc, argv);
     if (command == L"show") return show(library, argc, argv);
+    if (command == L"backup") {
+        if (const auto error = library.export_backup(QString::fromWCharArray(argv[3]))) {
+            std::cerr << error->message << '\n';
+            return 1;
+        }
+        std::cout << "Portable local library backup created.\n";
+        return 0;
+    }
     if (command == L"duplicate") {
         return show_result(library.duplicate(utf8(argv[3]), utf8(argv[4]), utf8(argv[5])));
     }

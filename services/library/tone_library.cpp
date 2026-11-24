@@ -5,6 +5,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <QFileInfo>
+#include <QDir>
 
 #include <algorithm>
 #include <limits>
@@ -339,6 +341,22 @@ LibraryResult<std::vector<SetlistSummary>> ToneLibrary::list_setlists() const {
                           query.value(2).toInt()});
     }
     return result;
+}
+
+std::optional<LibraryError> ToneLibrary::export_backup(const QString& path) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (path.isEmpty()) return LibraryError{"backup destination is empty"};
+    const QFileInfo destination(path);
+    if (!destination.dir().exists()) return LibraryError{"backup destination directory does not exist"};
+    if (destination.exists()) return LibraryError{"backup destination already exists"};
+    const QFileInfo source(db_.databaseName());
+    if (destination.absoluteFilePath().compare(source.absoluteFilePath(), Qt::CaseInsensitive) == 0)
+        return LibraryError{"cannot back up over the open library"};
+    QSqlQuery query(db_);
+    query.prepare("VACUUM INTO ?");
+    query.addBindValue(destination.absoluteFilePath());
+    if (!query.exec()) return sql_error(query);
+    return std::nullopt;
 }
 
 } // namespace dwsm::services

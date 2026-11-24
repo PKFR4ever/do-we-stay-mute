@@ -22,6 +22,7 @@ int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     const auto path = QCoreApplication::applicationDirPath() + "/tone-library-" +
                       QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
+    const auto backup_path = path + ".backup.sqlite";
     dwsm::preset::TonePreset tone{"tone-1", "First name", "local-plan", "V1.2", {},
                                   {"clean"}, "original"};
     bool ok = true;
@@ -111,10 +112,25 @@ int main(int argc, char* argv[]) {
                          setlist->entries[1].target_slot == "P01-2" &&
                          setlist->entries[1].preset_id == "tone-2",
                      "ordered setlist survives reopen and failed save");
+        ok &= expect(!reopened.export_backup(backup_path), "consistent SQLite backup is created");
+        ok &= expect(reopened.export_backup(backup_path).has_value(),
+                     "backup refuses to overwrite existing file");
+    }
+    {
+        dwsm::services::ToneLibrary backup;
+        ok &= expect(!backup.open(backup_path), "portable backup reopens independently");
+        const auto preset = backup.load_revision("tone-1", 2);
+        const auto setlist = backup.load_setlist("set-1");
+        ok &= expect(std::get_if<dwsm::preset::TonePreset>(&preset) &&
+                         std::get_if<dwsm::services::Setlist>(&setlist),
+                     "backup includes preset revisions and setlists");
     }
     QFile::remove(path);
     QFile::remove(path + "-wal");
     QFile::remove(path + "-shm");
+    QFile::remove(backup_path);
+    QFile::remove(backup_path + "-wal");
+    QFile::remove(backup_path + "-shm");
     const auto legacy_path = QCoreApplication::applicationDirPath() + "/tone-library-legacy-" +
                              QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
     {

@@ -68,6 +68,8 @@ public:
     std::optional<LibraryError> save_setlist(const Setlist& setlist);
     LibraryResult<Setlist> load_setlist(const std::string& id) const;
     LibraryResult<std::vector<SetlistSummary>> list_setlists() const;
+    // Portable, consistent SQLite snapshot; refuses to overwrite the destination.
+    std::optional<LibraryError> export_backup(const QString& path) const;
 
 private:
     QString connection_name_;

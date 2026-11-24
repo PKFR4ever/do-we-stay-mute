@@ -3,6 +3,7 @@
 
 #include "services/preset_json/preset_json.hpp"
 
+#include <QtConcurrent>
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -29,7 +30,8 @@ std::string utf8(const QString& text) { return text.toUtf8().toStdString(); }
 
 } // namespace
 
-LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidget(parent) {
+LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
+    : QWidget(parent), database_path_(database_path), backup_job_(this) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(40, 38, 40, 32);
     layout->setSpacing(12);
@@ -73,7 +75,6 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     auto* new_button = new QPushButton("New local preset");
     auto* import_button = new QPushButton("Import JSON");
     auto* refresh_button = new QPushButton("Refresh");
-    auto* setlists_button = new QPushButton("Setlists");
     edit_button_ = new QPushButton("Edit JSON");
     duplicate_button_ = new QPushButton("Duplicate");
     favorite_button_ = new QPushButton("Favorite");
@@ -81,12 +82,18 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     actions->addWidget(new_button);
     actions->addWidget(import_button);
     actions->addWidget(refresh_button);
-    actions->addWidget(setlists_button);
     actions->addWidget(edit_button_);
     actions->addWidget(duplicate_button_);
     actions->addWidget(favorite_button_);
     actions->addWidget(restore_button_);
     layout->addLayout(actions);
+    auto* utilities = new QHBoxLayout;
+    auto* setlists_button = new QPushButton("Rehearsal setlists");
+    backup_button_ = new QPushButton("Export library backup");
+    utilities->addWidget(setlists_button);
+    utilities->addWidget(backup_button_);
+    utilities->addStretch();
+    layout->addLayout(utilities);
     status_ = new QLabel("Local database only. Device slot sync is unavailable on this build.");
     status_->setObjectName("sidebarNote");
     status_->setWordWrap(true);
@@ -105,6 +112,14 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
         SetlistDialog dialog(library_, this);
         dialog.exec();
     });
+    connect(backup_button_, &QPushButton::clicked, this, [this] { export_backup(); });
+    connect(&backup_job_, &QFutureWatcher<std::optional<dwsm::services::LibraryError>>::finished,
+            this, [this] {
+        backup_button_->setEnabled(true);
+        const auto result = backup_job_.result();
+        if (result) show_error("Backup failed: " + qtext(result->message));
+        else status_->setText("Portable library backup created. Keep the file somewhere safe.");
+    });
     connect(edit_button_, &QPushButton::clicked, this, [this] { edit_json(); });
     connect(duplicate_button_, &QPushButton::clicked, this, [this] { duplicate_current(); });
     connect(favorite_button_, &QPushButton::clicked, this, [this] { toggle_favorite(); });
@@ -116,6 +131,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
         import_button->setEnabled(false);
         refresh_button->setEnabled(false);
         setlists_button->setEnabled(false);
+        backup_button_->setEnabled(false);
     } else {
         ready_ = true;
         refresh();
@@ -328,4 +344,20 @@ void LibraryPage::restore_current() {
         return;
     }
     refresh(id);
+}
+
+void LibraryPage::export_backup() {
+    if (!ready_ || backup_job_.isRunning()) return;
+    const auto path = QFileDialog::getSaveFileName(this, "Export local library backup",
+                                                   "tones-backup.sqlite", "SQLite library (*.sqlite)",
+                                                   nullptr, QFileDialog::DontConfirmOverwrite);
+    if (path.isEmpty()) return;
+    const auto source = database_path_;
+    backup_button_->setEnabled(false);
+    status_->setText("Creating a consistent local library backup...");
+    backup_job_.setFuture(QtConcurrent::run([source, path] {
+        dwsm::services::ToneLibrary worker_library;
+        if (const auto error = worker_library.open(source)) return error;
+        return worker_library.export_backup(path);
+    }));
 }
