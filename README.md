@@ -55,6 +55,8 @@ The **tone match** page can choose a reference WAV and clean DI WAV and checks b
 
 The **optimize / compare** desktop page exposes that aligned score on a background worker. Choose two wet mono PCM16 renders, confirm they are from the same DI performance, then compare. It displays the lag, overlap, spectral and envelope distances, and measured RMS level difference. Automated parameter search and hardware rendering are not connected yet. For a visual fixture, launch with `--page 2 --reference build/ampero-wet-local-01.wav --candidate build/ampero-wet-local-01.wav`.
 
+That page also prepares temporary A/B audition WAVs on a worker. It attenuates both clips to the quieter RMS level, capped at -20 dBFS RMS, without changing the original files or hiding the measured level difference. **Play target A**, **Play candidate B**, and **Stop** use the Windows default audio output through WinMM; the output route may be your Ampero if Windows selects it. The preparation and WAV round-trip are tested, while audible playback needs a manual check on this machine.
+
 On Windows, `build/Debug/device_probe.exe --json` lists MIDI inputs and outputs without opening them or sending messages. See [protocol evidence](docs/AMPERO_PROTOCOL.md) before treating a listed port as Ampero control support.
 
 With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero` checks that the uniquely named MIDI input and output can each be opened and closed. It does not start receiving or send any MIDI data.

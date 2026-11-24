@@ -1,6 +1,7 @@
 #include "app/desktop/compare_page.hpp"
 
 #include "dwsm/audio/mono_clip.hpp"
+#include "dwsm/audio/ab_playback.hpp"
 #include "dwsm/matching/aligned_score.hpp"
 
 #include <QtConcurrent>
@@ -16,6 +17,12 @@
 #include <filesystem>
 #include <fstream>
 #include <variant>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <mmsystem.h>
 
 namespace {
 
@@ -48,10 +55,42 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
     return {lines.join('\n'), true};
 }
 
+PlaybackFiles prepare_files(const QString& target_path, const QString& candidate_path,
+                            const QString& directory) {
+    std::ifstream target_file(std::filesystem::path(target_path.toStdWString()), std::ios::binary);
+    std::ifstream candidate_file(std::filesystem::path(candidate_path.toStdWString()), std::ios::binary);
+    if (!target_file || !candidate_file) return {{}, {}, "Cannot open one or both WAV files."};
+    const auto target = dwsm::audio::read_mono_pcm16(target_file);
+    const auto candidate = dwsm::audio::read_mono_pcm16(candidate_file);
+    if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&target))
+        return {{}, {}, "Target: " + QString::fromUtf8(dwsm::audio::describe(*error))};
+    if (const auto* error = std::get_if<dwsm::audio::MonoReadError>(&candidate))
+        return {{}, {}, "Candidate: " + QString::fromUtf8(dwsm::audio::describe(*error))};
+    const auto result = dwsm::audio::prepare_ab_playback(std::get<dwsm::audio::MonoClip>(target),
+                                                          std::get<dwsm::audio::MonoClip>(candidate));
+    if (const auto* error = std::get_if<dwsm::audio::PlaybackPrepError>(&result))
+        return {{}, {}, QString::fromUtf8(dwsm::audio::describe(*error))};
+    const auto& matched = std::get<dwsm::audio::MatchedPlayback>(result);
+    const auto base = std::filesystem::path(directory.toStdWString());
+    const auto target_wav = base / L"target-audition.wav";
+    const auto candidate_wav = base / L"candidate-audition.wav";
+    std::ofstream a(target_wav, std::ios::binary | std::ios::trunc);
+    std::ofstream b(candidate_wav, std::ios::binary | std::ios::trunc);
+    if (!a || !b || !dwsm::audio::write_mono_pcm16_wav(a, matched.sample_rate, matched.target) ||
+        !dwsm::audio::write_mono_pcm16_wav(b, matched.sample_rate, matched.candidate))
+        return {{}, {}, "Could not create temporary level-matched WAVs."};
+    a.close();
+    b.close();
+    if (!a || !b) return {{}, {}, "Could not finish temporary level-matched WAVs."};
+    return {QString::fromStdWString(target_wav.wstring()),
+            QString::fromStdWString(candidate_wav.wstring()), {},
+            matched.original_level_difference_db, matched.target_gain, matched.candidate_gain};
+}
+
 } // namespace
 
 ComparePage::ComparePage(const QString& target_path, const QString& candidate_path, QWidget* parent)
-    : QWidget(parent), job_(this) {
+    : QWidget(parent), job_(this), prepare_job_(this) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(40, 38, 40, 32);
     layout->setSpacing(14);
@@ -81,7 +120,7 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
             const auto path = QFileDialog::getOpenFileName(this, "Choose " + label, {}, "WAV files (*.wav)");
             if (!path.isEmpty()) edit->setText(path);
         });
-        connect(edit, &QLineEdit::textChanged, this, [this] { update_controls(); });
+        connect(edit, &QLineEdit::textChanged, this, [this] { invalidate_playback(); });
     };
     add_file_row("Target wet", target_path, target_path_, choose_target_);
     add_file_row("Candidate wet", candidate_path, candidate_path_, choose_candidate_);
@@ -90,18 +129,45 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     layout->addWidget(same_performance_);
     compare_button_ = new QPushButton("Compare offline");
     layout->addWidget(compare_button_);
+    auto* playback_row = new QHBoxLayout;
+    prepare_button_ = new QPushButton("Prepare level-matched A/B");
+    play_target_button_ = new QPushButton("Play target A");
+    play_candidate_button_ = new QPushButton("Play candidate B");
+    stop_button_ = new QPushButton("Stop");
+    playback_row->addWidget(prepare_button_);
+    playback_row->addWidget(play_target_button_);
+    playback_row->addWidget(play_candidate_button_);
+    playback_row->addWidget(stop_button_);
+    layout->addLayout(playback_row);
     result_ = new QPlainTextEdit;
     result_->setReadOnly(true);
     result_->setAccessibleName("Aligned comparison result");
     result_->setPlainText("Choose two wet renders, then confirm they use the same DI performance.");
     layout->addWidget(result_, 1);
-    status_ = new QLabel("Analysis runs on a worker. The pedal is not contacted.");
+    status_ = new QLabel("Analysis runs on a worker. A/B uses Windows default output; no pedal preset command is sent.");
     status_->setObjectName("sidebarNote");
     status_->setWordWrap(true);
     layout->addWidget(status_);
 
-    connect(same_performance_, &QCheckBox::toggled, this, [this] { update_controls(); });
+    connect(same_performance_, &QCheckBox::toggled, this, [this] { invalidate_playback(); });
     connect(compare_button_, &QPushButton::clicked, this, [this] { run_comparison(); });
+    connect(prepare_button_, &QPushButton::clicked, this, [this] { prepare_playback(); });
+    connect(play_target_button_, &QPushButton::clicked, this, [this] { play(false); });
+    connect(play_candidate_button_, &QPushButton::clicked, this, [this] { play(true); });
+    connect(stop_button_, &QPushButton::clicked, this, [this] {
+        PlaySoundW(nullptr, nullptr, 0);
+        status_->setText("Audition stopped. Original WAVs are unchanged.");
+    });
+    connect(&prepare_job_, &QFutureWatcher<PlaybackFiles>::finished, this, [this] {
+        prepared_ = prepare_job_.result();
+        if (!prepared_.error.isEmpty()) status_->setText("A/B preparation failed: " + prepared_.error);
+        else status_->setText(QString("A/B ready. Original candidate level: %1 dB vs target. "
+                                      "Playback gains A=%2, B=%3 (attenuation only).")
+                                  .arg(prepared_.original_level_difference_db, 0, 'f', 2)
+                                  .arg(prepared_.target_gain, 0, 'f', 3)
+                                  .arg(prepared_.candidate_gain, 0, 'f', 3));
+        update_controls();
+    });
     connect(&job_, &QFutureWatcher<ComparisonReport>::finished, this, [this] {
         const auto report = job_.result();
         result_->setPlainText(report.text);
@@ -112,13 +178,25 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
     update_controls();
 }
 
+ComparePage::~ComparePage() {
+    PlaySoundW(nullptr, nullptr, 0);
+    job_.waitForFinished();
+    prepare_job_.waitForFinished();
+}
+
 void ComparePage::update_controls() {
-    const bool idle = !job_.isRunning();
+    const bool idle = !job_.isRunning() && !prepare_job_.isRunning();
     choose_target_->setEnabled(idle);
     choose_candidate_->setEnabled(idle);
     same_performance_->setEnabled(idle);
     compare_button_->setEnabled(idle && same_performance_->isChecked() &&
                                 !target_path_->text().isEmpty() && !candidate_path_->text().isEmpty());
+    prepare_button_->setEnabled(compare_button_->isEnabled() && temp_.isValid());
+    const bool ready = idle && same_performance_->isChecked() && prepared_.error.isEmpty() &&
+                       !prepared_.target_path.isEmpty() && !prepared_.candidate_path.isEmpty();
+    play_target_button_->setEnabled(ready);
+    play_candidate_button_->setEnabled(ready);
+    stop_button_->setEnabled(ready);
 }
 
 void ComparePage::run_comparison() {
@@ -130,4 +208,32 @@ void ComparePage::run_comparison() {
     compare_button_->setEnabled(false);
     job_.setFuture(QtConcurrent::run(compare_files, target, candidate));
     update_controls();
+}
+
+void ComparePage::prepare_playback() {
+    if (!prepare_button_->isEnabled()) return;
+    PlaySoundW(nullptr, nullptr, 0);
+    prepared_ = {};
+    status_->setText("Preparing level-matched temporary WAVs on a worker...");
+    prepare_job_.setFuture(QtConcurrent::run(prepare_files, target_path_->text(),
+                                            candidate_path_->text(), temp_.path()));
+    update_controls();
+}
+
+void ComparePage::invalidate_playback() {
+    PlaySoundW(nullptr, nullptr, 0);
+    prepared_ = {};
+    update_controls();
+}
+
+void ComparePage::play(bool candidate) {
+    const auto path = candidate ? prepared_.candidate_path : prepared_.target_path;
+    if (path.isEmpty()) return;
+    if (!PlaySoundW(reinterpret_cast<LPCWSTR>(path.utf16()), nullptr,
+                    SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
+        status_->setText("Windows could not start WAV playback on the default output device.");
+    } else {
+        status_->setText(candidate ? "Playing level-matched candidate B."
+                                    : "Playing level-matched target A.");
+    }
 }
