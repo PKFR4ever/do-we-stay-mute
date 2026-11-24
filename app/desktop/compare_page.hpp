@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -45,6 +46,8 @@ private:
     QLineEdit* target_path_{};
     QLineEdit* candidate_path_{};
     QCheckBox* same_performance_{};
+    QComboBox* mode_{};
+    QLabel* mode_hint_{};
     QPushButton* compare_button_{};
     QPushButton* choose_target_{};
     QPushButton* choose_candidate_{};
