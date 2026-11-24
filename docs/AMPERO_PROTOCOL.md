@@ -55,6 +55,14 @@ With that session open, `device_probe --check-open-ampero` still opened and clos
 
 The user then ran `midi_capture --seconds 20 --arm` in the local terminal. After the five-second countdown and `LISTENING NOW` prompt, they switched among several presets in Ampero Editor without saving. The bounded capture ended normally with **0 MIDI input events**. A subsequent `device_probe --check-open-ampero` opened and closed both Ampero WinMM ports successfully, so this is an observed empty device-to-host trace during the stated interaction, not a missing endpoint. It does not observe editor-to-device messages or other USB transports. A bidirectional USB trace is still required to identify a command or conclude how the editor communicates.
 
+## Windows USB ETW attempt (2026-11-25)
+
+Windows' built-in USB ETW providers (`USBXHCI`, `UCX`, `USBHUB3`) were present. An elevated one-second smoke trace started and stopped successfully. A subsequent 55-second trace using `Default`, `FullDataBusTrace`, and `Rundown` keywords produced an ETL file that `tracerpt` decoded into 1,382 events. It is kept privately under ignored `build/`, since USB tracing may include traffic from other devices.
+
+This trace cannot be attributed to Ampero One. Its four USBHUB3 device rundown entries listed other USB device identities, not `VID_84EF&PID_001F`; after the trace, `device_probe --check-open-ampero` found zero Ampero MIDI input/output endpoints, and Windows PnP did not list the Ampero USB identity. The initial endpoint inventory had shown Ampero, so its presence changed during this session. Do not infer a protocol or a negative traffic result from this ETL file. Reconnect the pedal and repeat with endpoint checks both before and after capture.
+
+`tools/usb_etw_capture.ps1` performs those checks, waits for a local Enter key and five-second countdown, runs a bounded USB trace while the user changes existing presets, and stops the ETW session in a `finally` block. It stores raw output only under ignored `build/`; starting ETW may require an elevated PowerShell terminal. Its syntax and disconnected-device refusal were checked; a full run with a connected pedal remains pending.
+
 ## USB audio input capture (2026-11-24)
 
 With the editor session open, `audio_capture --seconds 2 --out build/ampero-idle-20261124.wav` opened the uniquely named Ampero One WinMM audio input and saved 93,086 frames (1.939 seconds) of 48 kHz, stereo, 16-bit PCM. `wav_probe` independently read the file as a valid WAV with the same metadata. Channel 1 peak/RMS were 0.1309/0.0279; channel 2 were 0.1311/0.0279; neither channel had full-scale samples. No playing was requested during this run, so the signal source is unknown.
