@@ -12,3 +12,4 @@ CMakeUserPresets.json
 *.wav
 *.mid
 *.syx
+__pycache__/
