@@ -149,7 +149,7 @@ ComparisonReport compare_files(const QString& target_path, const QString& candid
         lines << QString("Candidate RMS level: %1 dB relative to reference")
                      .arg(result.level_difference_db, 0, 'f', 2);
         lines << "" << "Lower component distances are closer; no calibrated similarity percentage.";
-        lines << "Pitch, riff, pickup, production, and other instruments can change these estimates.";
+        lines << "Pitch, riff, pickup, overdubs, vocals/drums, and stereo production can change these estimates.";
         return with_overview(lines.join('\n'), true, target_clip, candidate_clip);
     }
     const auto score = dwsm::matching::score_aligned(target_clip, candidate_clip);
@@ -283,8 +283,9 @@ ComparePage::ComparePage(const QString& target_path, const QString& candidate_pa
         same_performance_->setVisible(aligned);
         mode_hint_->setText(aligned
             ? "Aligned mode requires two wet renders of the same DI performance and uses time alignment."
-            : "Reference mode summarizes isolated guitar from different performances. Riffs, pitch, "
-              "pickups and production affect the result; listen before deciding.");
+            : "Reference mode needs a mono isolated guitar stem. Vocals, drums, overdubs, "
+              "wide stereo effects, different pitches or riffs, and pickups can dominate the "
+              "estimate. Prefer a similar phrase and listen before deciding.");
         result_->setPlainText("Choose two mono PCM16 WAVs, then compare.");
         invalidate_playback();
     });

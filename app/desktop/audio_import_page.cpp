@@ -114,7 +114,9 @@ AudioImportPage::AudioImportPage(const QString& reference_path, const QString& d
     reports_->setSizes({450, 450});
     reports_->setChildrenCollapsible(false);
     layout->addWidget(reports_, 1);
-    status_ = new QLabel("Choose reference and DI WAV files. This is a local preflight only.");
+    status_ = new QLabel("Choose reference and DI WAV files. For unrelated references, prefer "
+                         "one isolated guitar take; avoid vocals, drums, and overdubs. "
+                         "This is a local preflight only.");
     status_->setWordWrap(true);
     status_->setObjectName("sidebarNote");
     layout->addWidget(status_);
@@ -180,7 +182,9 @@ void AudioImportPage::render() {
     reference_report_->setPlainText(format_report(reference_));
     di_report_->setPlainText(format_report(di_));
     if (!reference_ || !di_) {
-        status_->setText("Choose both files for a format comparison. No hardware action occurs.");
+        status_->setText("Choose both files for a format comparison. For unrelated references, "
+                         "prefer isolated guitar without vocals, drums, or overdubs. "
+                         "No hardware action occurs.");
         return;
     }
     if (!reference_->info || !di_->info) {
@@ -205,6 +209,9 @@ void AudioImportPage::render() {
             if (channel.rms < 0.001) notes << "A channel is nearly silent; check routing.";
         }
     }
+    if (reference_->info->channels > 1)
+        notes << "Stereo reference effects can mask the guitar tone; choose a suitable mono stem for scoring.";
+    notes << "Different pitches, riffs, pickups, and playing dynamics lower confidence in unrelated-reference matching.";
     notes << "Matching the performance and hardware tone still requires separate verification.";
     status_->setText(notes.join(' '));
 }
