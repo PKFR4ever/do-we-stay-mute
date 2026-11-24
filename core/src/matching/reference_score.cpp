@@ -125,37 +125,57 @@ Profile analyze(const audio::MonoClip& clip, double upper_hz) {
 
 } // namespace
 
-ReferenceResult score_reference(const audio::MonoClip& reference,
-                                const audio::MonoClip& candidate) {
+ReferencePreparation prepare_reference(const audio::MonoClip& reference,
+                                       std::uint32_t candidate_sample_rate) {
     if (reference.sample_rate < 8000 || reference.sample_rate > 192000 ||
-        candidate.sample_rate < 8000 || candidate.sample_rate > 192000)
+        candidate_sample_rate < 8000 || candidate_sample_rate > 192000)
         return ReferenceError::unsupported_rate;
-    if (reference.samples.size() < reference.sample_rate / 2 ||
-        candidate.samples.size() < candidate.sample_rate / 2)
+    if (reference.samples.size() < reference.sample_rate / 2)
         return ReferenceError::too_short;
     const double upper_hz = std::min({8000.0, reference.sample_rate * 0.45,
-                                     candidate.sample_rate * 0.45});
+                                     candidate_sample_rate * 0.45});
     const auto a = analyze(reference, upper_hz);
-    const auto b = analyze(candidate, upper_hz);
     if (a.rms < 0.001) return ReferenceError::reference_silent;
-    if (b.rms < 0.001) return ReferenceError::candidate_silent;
     if (a.clipped) return ReferenceError::reference_clipped;
-    if (b.clipped) return ReferenceError::candidate_clipped;
-    if (a.active_count < 10 || b.active_count < 10)
+    if (a.active_count < 10)
         return ReferenceError::insufficient_active_audio;
+    return PreparedReference{candidate_sample_rate, upper_hz, a.rms,
+                             a.dynamics_db, a.onset_hz, a.bands};
+}
+
+ReferenceResult score_reference(const PreparedReference& reference,
+                                const audio::MonoClip& candidate) {
+    if (candidate.sample_rate != reference.candidate_sample_rate)
+        return ReferenceError::candidate_rate_mismatch;
+    if (candidate.samples.size() < candidate.sample_rate / 2)
+        return ReferenceError::too_short;
+    const auto b = analyze(candidate, reference.upper_hz);
+    if (b.rms < 0.001) return ReferenceError::candidate_silent;
+    if (b.clipped) return ReferenceError::candidate_clipped;
+    if (b.active_count < 10) return ReferenceError::insufficient_active_audio;
     double band_distance = 0.0;
     for (std::size_t i = 0; i < 8; ++i)
-        band_distance += std::abs(std::log(a.bands[i] + floor_energy) -
+        band_distance += std::abs(std::log(reference.bands[i] + floor_energy) -
                                   std::log(b.bands[i] + floor_energy));
-    return ReferenceScore{band_distance / 8.0, std::abs(a.dynamics_db - b.dynamics_db),
-                          std::abs(a.onset_hz - b.onset_hz),
-                          20.0 * std::log10(b.rms / a.rms),
-                          a.dynamics_db, b.dynamics_db, a.bands, b.bands};
+    return ReferenceScore{band_distance / 8.0,
+                          std::abs(reference.dynamics_db - b.dynamics_db),
+                          std::abs(reference.onset_hz - b.onset_hz),
+                          20.0 * std::log10(b.rms / reference.rms),
+                          reference.dynamics_db, b.dynamics_db,
+                          reference.bands, b.bands};
+}
+
+ReferenceResult score_reference(const audio::MonoClip& reference,
+                                const audio::MonoClip& candidate) {
+    const auto prepared = prepare_reference(reference, candidate.sample_rate);
+    if (const auto* error = std::get_if<ReferenceError>(&prepared)) return *error;
+    return score_reference(std::get<PreparedReference>(prepared), candidate);
 }
 
 const char* describe(ReferenceError error) noexcept {
     switch (error) {
     case ReferenceError::unsupported_rate: return "sample rates must be between 8 kHz and 192 kHz";
+    case ReferenceError::candidate_rate_mismatch: return "candidate rate differs from prepared reference";
     case ReferenceError::too_short: return "both clips must contain at least 0.5 seconds";
     case ReferenceError::reference_silent: return "reference is nearly silent";
     case ReferenceError::candidate_silent: return "candidate is nearly silent";

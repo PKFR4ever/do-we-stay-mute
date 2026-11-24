@@ -34,6 +34,22 @@ int main() {
         std::cerr << "Timing variation changed spectral profile excessively\n";
         return 1;
     }
+    const auto prepared_result = dwsm::matching::prepare_reference(
+        target, different_phrase.sample_rate);
+    const auto* prepared = std::get_if<dwsm::matching::PreparedReference>(&prepared_result);
+    if (!prepared) return 1;
+    const auto cached_result = dwsm::matching::score_reference(*prepared, different_phrase);
+    const auto* cached = std::get_if<dwsm::matching::ReferenceScore>(&cached_result);
+    if (!cached || cached->band_distance != phrase->band_distance ||
+        cached->dynamics_distance_db != phrase->dynamics_distance_db ||
+        cached->onset_distance_hz != phrase->onset_distance_hz ||
+        cached->level_difference_db != phrase->level_difference_db ||
+        cached->reference_bands != phrase->reference_bands) return 1;
+    const auto wrong_rate = dwsm::matching::score_reference(
+        *prepared, make_clip(0.12, 1.0, 3.5, 44100));
+    if (!std::holds_alternative<dwsm::matching::ReferenceError>(wrong_rate) ||
+        std::get<dwsm::matching::ReferenceError>(wrong_rate) !=
+            dwsm::matching::ReferenceError::candidate_rate_mismatch) return 1;
     const auto other_rate = dwsm::matching::score_reference(target, make_clip(0.12, 1.0, 3.5, 44100));
     if (!std::holds_alternative<dwsm::matching::ReferenceScore>(other_rate)) {
         std::cerr << "Cross-performance profile rejected a valid different sample rate\n";
