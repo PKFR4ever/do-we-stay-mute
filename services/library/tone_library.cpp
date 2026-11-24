@@ -1,7 +1,9 @@
 #include "services/library/tone_library.hpp"
 
 #include "services/preset_json/preset_json.hpp"
+#include "dwsm/audio/wav_info.hpp"
 
+#include <QCryptographicHash>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
@@ -12,6 +14,7 @@
 #include <limits>
 #include <map>
 #include <utility>
+#include <sstream>
 
 namespace dwsm::services {
 namespace {
@@ -62,7 +65,7 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
     if (!query.exec("PRAGMA user_version") || !query.next()) return sql_error(query);
     const int schema_version = query.value(0).toInt();
     query.finish();
-    if (schema_version > 2) return LibraryError{"library schema is newer than this application"};
+    if (schema_version > 3) return LibraryError{"library schema is newer than this application"};
     for (const char* statement : {
              "CREATE TABLE IF NOT EXISTS presets ("
              "id TEXT PRIMARY KEY, name TEXT NOT NULL, engine_id TEXT NOT NULL, "
@@ -92,6 +95,24 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
                  "preset_id TEXT NOT NULL REFERENCES presets(id), target_slot TEXT NOT NULL, "
                  "notes TEXT NOT NULL, PRIMARY KEY(setlist_id, position))",
                  "PRAGMA user_version = 2"}) {
+            if (!query.exec(QString::fromLatin1(statement))) {
+                const auto error = sql_error(query);
+                db_.rollback();
+                return error;
+            }
+        }
+        if (!db_.commit()) return db_error(db_);
+    }
+    if (schema_version < 3) {
+        if (!db_.transaction()) return db_error(db_);
+        for (const char* statement : {
+                 "CREATE TABLE IF NOT EXISTS audio_sources ("
+                 "id TEXT PRIMARY KEY, preset_id TEXT NOT NULL REFERENCES presets(id) ON DELETE CASCADE, "
+                 "role TEXT NOT NULL CHECK(role IN ('reference','di','candidate')), "
+                 "filename TEXT NOT NULL, notes TEXT NOT NULL, sha256 TEXT NOT NULL, "
+                 "byte_size INTEGER NOT NULL, data BLOB NOT NULL)",
+                 "CREATE INDEX IF NOT EXISTS idx_audio_sources_preset ON audio_sources(preset_id)",
+                 "PRAGMA user_version = 3"}) {
             if (!query.exec(QString::fromLatin1(statement))) {
                 const auto error = sql_error(query);
                 db_.rollback();
@@ -356,6 +377,84 @@ std::optional<LibraryError> ToneLibrary::export_backup(const QString& path) cons
     query.prepare("VACUUM INTO ?");
     query.addBindValue(destination.absoluteFilePath());
     if (!query.exec()) return sql_error(query);
+    return std::nullopt;
+}
+
+std::optional<LibraryError> ToneLibrary::attach_audio(const AudioSourceSummary& source,
+                                                       const QByteArray& wav_data) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    if (source.id.empty() || source.preset_id.empty() || source.filename.empty() ||
+        source.filename.find_first_of("/\\") != std::string::npos)
+        return LibraryError{"audio source needs an ID, preset ID, and filename without path separators"};
+    if (source.role != "reference" && source.role != "di" && source.role != "candidate")
+        return LibraryError{"audio role must be reference, di, or candidate"};
+    constexpr qsizetype limit = 64 * 1024 * 1024;
+    if (wav_data.isEmpty() || wav_data.size() > limit)
+        return LibraryError{"WAV attachment must be between 1 byte and 64 MiB"};
+    const std::string bytes(wav_data.constData(), static_cast<std::size_t>(wav_data.size()));
+    std::istringstream stream(bytes, std::ios::binary);
+    if (!std::holds_alternative<audio::WavInfo>(audio::inspect_wav(stream)))
+        return LibraryError{"audio attachment is not a valid supported WAV"};
+    const auto hash = QCryptographicHash::hash(wav_data, QCryptographicHash::Sha256).toHex();
+    QSqlQuery query(db_);
+    query.prepare("INSERT INTO audio_sources(id,preset_id,role,filename,notes,sha256,byte_size,data) "
+                  "VALUES(?,?,?,?,?,?,?,?)");
+    query.addBindValue(qtext(source.id));
+    query.addBindValue(qtext(source.preset_id));
+    query.addBindValue(qtext(source.role));
+    query.addBindValue(qtext(source.filename));
+    query.addBindValue(qtext(source.notes));
+    query.addBindValue(QString::fromLatin1(hash));
+    query.addBindValue(static_cast<qlonglong>(wav_data.size()));
+    query.addBindValue(wav_data);
+    if (!query.exec()) return sql_error(query);
+    return std::nullopt;
+}
+
+LibraryResult<std::vector<AudioSourceSummary>> ToneLibrary::audio_sources(
+    const std::string& preset_id) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("SELECT id,preset_id,role,filename,notes,sha256,byte_size "
+                  "FROM audio_sources WHERE preset_id=? ORDER BY role,filename,id");
+    query.addBindValue(qtext(preset_id));
+    if (!query.exec()) return sql_error(query);
+    std::vector<AudioSourceSummary> rows;
+    while (query.next()) {
+        rows.push_back({utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                        utf8(query.value(2).toString()), utf8(query.value(3).toString()),
+                        utf8(query.value(4).toString()), utf8(query.value(5).toString()),
+                        query.value(6).toLongLong()});
+    }
+    return rows;
+}
+
+LibraryResult<AudioAttachment> ToneLibrary::load_audio(const std::string& id) const {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("SELECT id,preset_id,role,filename,notes,sha256,byte_size,data "
+                  "FROM audio_sources WHERE id=?");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (!query.next()) return LibraryError{"audio attachment not found"};
+    AudioAttachment result{{utf8(query.value(0).toString()), utf8(query.value(1).toString()),
+                            utf8(query.value(2).toString()), utf8(query.value(3).toString()),
+                            utf8(query.value(4).toString()), utf8(query.value(5).toString()),
+                            query.value(6).toLongLong()}, query.value(7).toByteArray()};
+    const auto hash = QCryptographicHash::hash(result.data, QCryptographicHash::Sha256).toHex();
+    if (result.data.size() != result.summary.byte_size ||
+        QString::fromLatin1(hash) != qtext(result.summary.sha256))
+        return LibraryError{"audio attachment failed size or SHA-256 verification"};
+    return result;
+}
+
+std::optional<LibraryError> ToneLibrary::remove_audio(const std::string& id) {
+    if (!db_.isOpen()) return LibraryError{"library is not open"};
+    QSqlQuery query(db_);
+    query.prepare("DELETE FROM audio_sources WHERE id=?");
+    query.addBindValue(qtext(id));
+    if (!query.exec()) return sql_error(query);
+    if (query.numRowsAffected() != 1) return LibraryError{"audio attachment not found"};
     return std::nullopt;
 }
 

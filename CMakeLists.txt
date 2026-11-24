@@ -33,7 +33,7 @@ if(WIN32)
     add_executable(dwsm_desktop app/desktop/main.cpp app/desktop/library_page.cpp
                                 app/desktop/device_page.cpp app/desktop/audio_import_page.cpp
                                 app/desktop/tone_editor_page.cpp app/desktop/compare_page.cpp
-                                app/desktop/setlist_dialog.cpp)
+                                app/desktop/setlist_dialog.cpp app/desktop/audio_sources_dialog.cpp)
     target_compile_features(dwsm_desktop PRIVATE cxx_std_20)
     target_include_directories(dwsm_desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(dwsm_desktop PRIVATE Qt6::Widgets Qt6::Concurrent dwsm_library winmm)

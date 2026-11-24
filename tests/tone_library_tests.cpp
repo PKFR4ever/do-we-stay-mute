@@ -1,4 +1,5 @@
 #include "services/library/tone_library.hpp"
+#include "dwsm/audio/ab_playback.hpp"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -8,6 +9,7 @@
 
 #include <iostream>
 #include <variant>
+#include <sstream>
 
 namespace {
 
@@ -80,6 +82,21 @@ int main(int argc, char* argv[]) {
         invalid_setlist.entries[1].preset_id = "missing-preset";
         ok &= expect(library.save_setlist(invalid_setlist).has_value(),
                      "missing preset rolls back setlist save");
+        std::stringstream wav(std::ios::in | std::ios::out | std::ios::binary);
+        ok &= expect(dwsm::audio::write_mono_pcm16_wav(wav, 48000,
+                      std::vector<std::int16_t>(100, 1234)), "attachment WAV fixture writes");
+        const auto wav_bytes = wav.str();
+        const QByteArray audio_data(wav_bytes.data(), static_cast<qsizetype>(wav_bytes.size()));
+        dwsm::services::AudioSourceSummary source{"audio-1", "tone-1", "reference",
+                                                   "reference.wav", "practice target"};
+        ok &= expect(!library.attach_audio(source, audio_data), "reference WAV attaches to preset");
+        source.id = "audio-invalid";
+        source.role = "unknown";
+        ok &= expect(library.attach_audio(source, audio_data).has_value(),
+                     "unknown attachment role is rejected");
+        source.role = "reference";
+        ok &= expect(library.attach_audio(source, QByteArray("bad wav")).has_value(),
+                     "invalid WAV attachment is rejected");
     }
     {
         dwsm::services::ToneLibrary reopened;
@@ -112,6 +129,14 @@ int main(int argc, char* argv[]) {
                          setlist->entries[1].target_slot == "P01-2" &&
                          setlist->entries[1].preset_id == "tone-2",
                      "ordered setlist survives reopen and failed save");
+        const auto sources = reopened.audio_sources("tone-1");
+        const auto* source_rows = std::get_if<std::vector<dwsm::services::AudioSourceSummary>>(&sources);
+        const auto attachment = reopened.load_audio("audio-1");
+        const auto* audio = std::get_if<dwsm::services::AudioAttachment>(&attachment);
+        ok &= expect(source_rows && source_rows->size() == 1 &&
+                         (*source_rows)[0].notes == "practice target" &&
+                         audio && audio->data.size() == 244,
+                     "attached source metadata and checked WAV survive reopen");
         ok &= expect(!reopened.export_backup(backup_path), "consistent SQLite backup is created");
         ok &= expect(reopened.export_backup(backup_path).has_value(),
                      "backup refuses to overwrite existing file");
@@ -121,9 +146,11 @@ int main(int argc, char* argv[]) {
         ok &= expect(!backup.open(backup_path), "portable backup reopens independently");
         const auto preset = backup.load_revision("tone-1", 2);
         const auto setlist = backup.load_setlist("set-1");
+        const auto attachment = backup.load_audio("audio-1");
         ok &= expect(std::get_if<dwsm::preset::TonePreset>(&preset) &&
-                         std::get_if<dwsm::services::Setlist>(&setlist),
-                     "backup includes preset revisions and setlists");
+                         std::get_if<dwsm::services::Setlist>(&setlist) &&
+                         std::get_if<dwsm::services::AudioAttachment>(&attachment),
+                     "backup includes preset revisions, setlists, and audio sources");
     }
     QFile::remove(path);
     QFile::remove(path + "-wal");

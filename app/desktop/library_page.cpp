@@ -1,5 +1,6 @@
 #include "app/desktop/library_page.hpp"
 #include "app/desktop/setlist_dialog.hpp"
+#include "app/desktop/audio_sources_dialog.hpp"
 
 #include "services/preset_json/preset_json.hpp"
 #include "services/preset_json/preset_diff.hpp"
@@ -92,8 +93,10 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     auto* setlists_button = new QPushButton("Rehearsal setlists");
     backup_button_ = new QPushButton("Export library backup");
     auto* diff_button = new QPushButton("Compare revisions");
+    auto* audio_button = new QPushButton("Audio sources");
     utilities->addWidget(setlists_button);
     utilities->addWidget(diff_button);
+    utilities->addWidget(audio_button);
     utilities->addWidget(backup_button_);
     utilities->addStretch();
     layout->addLayout(utilities);
@@ -117,6 +120,12 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
     });
     connect(backup_button_, &QPushButton::clicked, this, [this] { export_backup(); });
     connect(diff_button, &QPushButton::clicked, this, [this] { compare_revisions(); });
+    connect(audio_button, &QPushButton::clicked, this, [this] {
+        const auto id = current_id();
+        if (!ready_ || id.isEmpty()) return;
+        AudioSourcesDialog dialog(library_, id, this);
+        dialog.exec();
+    });
     connect(&backup_job_, &QFutureWatcher<std::optional<dwsm::services::LibraryError>>::finished,
             this, [this] {
         backup_button_->setEnabled(true);
@@ -136,6 +145,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
         refresh_button->setEnabled(false);
         setlists_button->setEnabled(false);
         backup_button_->setEnabled(false);
+        audio_button->setEnabled(false);
     } else {
         ready_ = true;
         refresh();

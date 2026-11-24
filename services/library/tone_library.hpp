@@ -4,6 +4,7 @@
 
 #include <QSqlDatabase>
 #include <QString>
+#include <QByteArray>
 
 #include <optional>
 #include <string>
@@ -46,6 +47,21 @@ struct SetlistSummary {
     int entry_count{};
 };
 
+struct AudioSourceSummary {
+    std::string id;
+    std::string preset_id;
+    std::string role; // reference, di, or candidate
+    std::string filename;
+    std::string notes;
+    std::string sha256;
+    std::int64_t byte_size{};
+};
+
+struct AudioAttachment {
+    AudioSourceSummary summary;
+    QByteArray data;
+};
+
 class ToneLibrary {
 public:
     ToneLibrary();
@@ -70,6 +86,11 @@ public:
     LibraryResult<std::vector<SetlistSummary>> list_setlists() const;
     // Portable, consistent SQLite snapshot; refuses to overwrite the destination.
     std::optional<LibraryError> export_backup(const QString& path) const;
+    std::optional<LibraryError> attach_audio(const AudioSourceSummary& source,
+                                             const QByteArray& wav_data);
+    LibraryResult<std::vector<AudioSourceSummary>> audio_sources(const std::string& preset_id) const;
+    LibraryResult<AudioAttachment> load_audio(const std::string& id) const;
+    std::optional<LibraryError> remove_audio(const std::string& id);
 
 private:
     QString connection_name_;
