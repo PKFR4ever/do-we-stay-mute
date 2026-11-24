@@ -26,7 +26,8 @@ target_include_directories(dwsm_preset_json PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_preset_json PUBLIC cxx_std_20)
 target_link_libraries(dwsm_preset_json PUBLIC dwsm_core Qt6::Core)
 
-add_library(dwsm_library STATIC services/library/tone_library.cpp)
+add_library(dwsm_library STATIC services/library/tone_library.cpp
+                                services/library/project_archive.cpp)
 target_include_directories(dwsm_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_library PUBLIC cxx_std_20)
 target_link_libraries(dwsm_library PUBLIC dwsm_preset_json Qt6::Sql)

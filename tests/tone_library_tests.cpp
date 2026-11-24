@@ -30,6 +30,9 @@ int main(int argc, char* argv[]) {
                       QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
     const auto backup_path = path + ".backup.sqlite";
     const auto archive_path = path + ".project";
+    const auto import_path = path + ".import.sqlite";
+    const auto corrupt_import_path = path + ".corrupt.sqlite";
+    const auto conflict_import_path = path + ".conflict.sqlite";
     dwsm::preset::TonePreset tone{"tone-1", "First name", "local-plan", "V1.2", {},
                                   {"clean"}, "original"};
     bool ok = true;
@@ -110,8 +113,14 @@ int main(int argc, char* argv[]) {
         source.role = "candidate";
         source.filename = "candidate.wav";
         ok &= expect(!library.attach_audio(source, audio_data), "candidate WAV attaches");
+        source.id = "audio-reference-2";
+        source.preset_id = "tone-2";
+        source.role = "reference";
+        source.filename = "other-reference.wav";
+        ok &= expect(!library.attach_audio(source, audio_data),
+                     "reference WAV may belong to another local preset");
         dwsm::services::ToneProject project{"project-1", "First match", "test notes",
-                                             "audio-1", "audio-di", {}};
+                                             "audio-reference-2", "audio-di", {}};
         ok &= expect(!library.save_project(project), "tone project references typed audio");
         project.reference_audio_id = "audio-di";
         ok &= expect(library.save_project(project).has_value(),
@@ -187,7 +196,7 @@ int main(int argc, char* argv[]) {
                      "attached source metadata and checked WAV survive reopen");
         const auto project = reopened.load_project("project-1");
         const auto* history = std::get_if<dwsm::services::ToneProject>(&project);
-        ok &= expect(history && history->reference_audio_id == "audio-1" &&
+        ok &= expect(history && history->reference_audio_id == "audio-reference-2" &&
                          history->di_audio_id == "audio-di" && history->candidates.size() == 1 &&
                          history->candidates[0].revision == 2 &&
                          history->candidates[0].decision == "keep" &&
@@ -205,7 +214,7 @@ int main(int argc, char* argv[]) {
         const auto archived_sources = root.value("audio_sources").toArray();
         const auto archived_snapshots = root.value("preset_revisions").toArray();
         bool complete_files = manifest_open && root.value("candidates").toArray().size() == 1 &&
-                              archived_sources.size() == 3 && archived_snapshots.size() == 1;
+                              archived_sources.size() == 3 && archived_snapshots.size() == 3;
         for (const auto& source : archived_sources)
             complete_files &= QFile::exists(archive_path + "/" +
                                             source.toObject().value("path").toString());
@@ -232,12 +241,105 @@ int main(int argc, char* argv[]) {
                          std::get_if<dwsm::services::ToneProject>(&project),
                      "backup includes preset revisions, setlists, audio, and project history");
     }
+    {
+        dwsm::services::ToneLibrary imported;
+        ok &= expect(!imported.open(import_path), "new library opens for project restoration");
+        const auto restored = imported.import_project_archive(archive_path);
+        if (const auto* error = std::get_if<dwsm::services::LibraryError>(&restored))
+            std::cerr << error->message << '\n';
+        ok &= expect(std::get_if<std::string>(&restored) &&
+                         std::get<std::string>(restored) == "project-1",
+                     "standalone project archive imports into a fresh library");
+        const auto project = imported.load_project("project-1");
+        const auto revision = imported.load_revision("tone-1", 2);
+        const auto supporting_preset = imported.load("tone-2");
+        const auto attachment = imported.load_audio("audio-candidate");
+        const auto* history = std::get_if<dwsm::services::ToneProject>(&project);
+        ok &= expect(history && history->candidates.size() == 1 &&
+                         history->candidates[0].decision == "keep" &&
+                         history->candidates[0].attack_distance == 0.75 &&
+                         std::get_if<dwsm::preset::TonePreset>(&revision) &&
+                         std::get_if<dwsm::preset::TonePreset>(&supporting_preset) &&
+                         std::get_if<dwsm::services::AudioAttachment>(&attachment),
+                     "import restores history, revisions, support preset, and WAV bytes");
+        ok &= expect(std::holds_alternative<dwsm::services::LibraryError>(
+                         imported.import_project_archive(archive_path)),
+                     "import refuses existing IDs without changing the library");
+    }
+    {
+        const auto manifest_sources = QJsonDocument::fromJson([&] {
+            QFile file(archive_path + "/project.json");
+            if (!file.open(QIODevice::ReadOnly)) return QByteArray{};
+            return file.readAll();
+        }()).object().value("audio_sources").toArray();
+        if (!manifest_sources.isEmpty()) {
+            QFile file(archive_path + "/" +
+                       manifest_sources[0].toObject().value("path").toString());
+            ok &= expect(file.open(QIODevice::Append) && file.write("x", 1) == 1,
+                         "test archive WAV can be corrupted");
+            file.close();
+        }
+        dwsm::services::ToneLibrary rejected;
+        ok &= expect(!rejected.open(corrupt_import_path), "second fresh library opens");
+        ok &= expect(std::holds_alternative<dwsm::services::LibraryError>(
+                         rejected.import_project_archive(archive_path)),
+                     "corrupted archive WAV is rejected");
+        const auto projects = rejected.list_projects();
+        const auto* empty = std::get_if<std::vector<std::pair<std::string, std::string>>>(&projects);
+        ok &= expect(empty && empty->empty(), "failed import leaves no partial project");
+    }
+    {
+        dwsm::services::ToneLibrary conflict;
+        ok &= expect(!conflict.open(conflict_import_path), "conflict test library opens");
+        dwsm::preset::TonePreset other{"other", "Other", "local-plan", "V1.2", {}, {}, ""};
+        const auto other_saved = conflict.save(other);
+        ok &= expect(std::get_if<int>(&other_saved),
+                     "unrelated preset is saved before conflict test");
+        std::stringstream wav(std::ios::in | std::ios::out | std::ios::binary);
+        ok &= expect(dwsm::audio::write_mono_pcm16_wav(wav, 48000,
+                      std::vector<std::int16_t>(100, 1234)), "conflict WAV fixture writes");
+        const auto bytes = wav.str();
+        dwsm::services::AudioSourceSummary existing{"audio-reference-2", "other", "reference",
+                                                     "existing.wav", ""};
+        ok &= expect(!conflict.attach_audio(existing,
+                     QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()))),
+                     "conflicting audio ID exists before import");
+        // The archive was intentionally corrupted above, so restore its WAV byte count first.
+        const auto manifest_sources = QJsonDocument::fromJson([&] {
+            QFile file(archive_path + "/project.json");
+            if (!file.open(QIODevice::ReadOnly)) return QByteArray{};
+            return file.readAll();
+        }()).object().value("audio_sources").toArray();
+        if (!manifest_sources.isEmpty()) {
+            QFile file(archive_path + "/" +
+                       manifest_sources[0].toObject().value("path").toString());
+            const bool opened = file.open(QIODevice::ReadWrite);
+            const bool restored = opened && file.resize(file.size() - 1);
+            ok &= expect(restored, "corrupted archive WAV is restored for conflict test");
+        }
+        const auto collided = conflict.import_project_archive(archive_path);
+        const auto* collision_error = std::get_if<dwsm::services::LibraryError>(&collided);
+        ok &= expect(collision_error &&
+                         collision_error->message.find("audio_sources") != std::string::npos,
+                     "late audio ID conflict rejects archive import");
+        const auto absent = conflict.load("tone-1");
+        const auto projects = conflict.list_projects();
+        const auto* empty = std::get_if<std::vector<std::pair<std::string, std::string>>>(&projects);
+        ok &= expect(std::holds_alternative<dwsm::services::LibraryError>(absent) &&
+                         empty && empty->empty(),
+                     "late conflict rolls back inserted presets and project");
+    }
     QFile::remove(path);
     QFile::remove(path + "-wal");
     QFile::remove(path + "-shm");
     QFile::remove(backup_path);
     QFile::remove(backup_path + "-wal");
     QFile::remove(backup_path + "-shm");
+    for (const auto& imported_db : {import_path, corrupt_import_path, conflict_import_path}) {
+        QFile::remove(imported_db);
+        QFile::remove(imported_db + "-wal");
+        QFile::remove(imported_db + "-shm");
+    }
     QDir(archive_path).removeRecursively();
     const auto legacy_path = QCoreApplication::applicationDirPath() + "/tone-library-legacy-" +
                              QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";

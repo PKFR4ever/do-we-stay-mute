@@ -133,6 +133,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent)
         if (!ready_) return;
         ProjectDialog dialog(library_, this);
         dialog.exec();
+        refresh(current_id());
     });
     connect(&backup_job_, &QFutureWatcher<std::optional<dwsm::services::LibraryError>>::finished,
             this, [this] {

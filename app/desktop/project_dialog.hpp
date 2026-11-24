@@ -38,6 +38,7 @@ private:
     void set_scoring_busy(bool busy);
     void export_archive();
     void branch_candidate();
+    void import_archive();
 
     dwsm::services::ToneLibrary& library_;
     dwsm::services::ToneProject project_;
@@ -53,6 +54,7 @@ private:
     QPushButton* retry_button_{};
     QPushButton* branch_button_{};
     QPushButton* new_button_{};
+    QPushButton* import_button_{};
     QPushButton* score_button_{};
     QPushButton* archive_button_{};
     QFutureWatcher<ProjectScoreResult> score_job_{this};

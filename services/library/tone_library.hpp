@@ -128,6 +128,8 @@ public:
     // Creates a new self-contained folder; never overwrites an existing destination.
     std::optional<LibraryError> export_project_archive(const std::string& id,
                                                        const QString& destination) const;
+    // Imports a validated archive atomically; refuses any existing record ID.
+    LibraryResult<std::string> import_project_archive(const QString& directory);
 
 private:
     QString connection_name_;

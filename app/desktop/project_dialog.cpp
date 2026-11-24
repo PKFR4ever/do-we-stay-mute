@@ -82,8 +82,10 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     project_choice_ = new QComboBox;
     project_choice_->setAccessibleName("Choose local tone project");
     new_button_ = new QPushButton("New project");
+    import_button_ = new QPushButton("Import project archive");
     top->addWidget(project_choice_, 1);
     top->addWidget(new_button_);
+    top->addWidget(import_button_);
     layout->addLayout(top);
 
     auto* form = new QFormLayout;
@@ -137,6 +139,7 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
         }
     });
     connect(new_button_, &QPushButton::clicked, this, [this] { create_new(); });
+    connect(import_button_, &QPushButton::clicked, this, [this] { import_archive(); });
     connect(score_button_, &QPushButton::clicked, this, [this] { score_candidate(); });
     connect(archive_button_, &QPushButton::clicked, this, [this] { export_archive(); });
     connect(&score_job_, &QFutureWatcher<ProjectScoreResult>::finished, this, [this] {
@@ -229,6 +232,8 @@ bool ProjectDialog::resolve_unsaved() {
                                               QMessageBox::Cancel);
     if (answer == QMessageBox::Cancel) return false;
     if (answer == QMessageBox::Save) return save();
+    dirty_ = false;
+    save_button_->setEnabled(false);
     return true;
 }
 
@@ -299,6 +304,7 @@ bool ProjectDialog::save() {
 
 void ProjectDialog::create_new() {
     if (!resolve_unsaved()) return;
+    load_selected();
     bool accepted = false;
     const auto name = QInputDialog::getText(this, "New tone project", "Project name:",
                                             QLineEdit::Normal, {}, &accepted).trimmed();
@@ -370,6 +376,7 @@ void ProjectDialog::mark_dirty() {
 void ProjectDialog::set_scoring_busy(bool busy) {
     project_choice_->setEnabled(!busy);
     new_button_->setEnabled(!busy);
+    import_button_->setEnabled(!busy);
     name_->setEnabled(!busy);
     notes_->setEnabled(!busy);
     reference_->setEnabled(!busy);
@@ -419,6 +426,24 @@ void ProjectDialog::export_archive() {
     }
     status_->setText("Project archive created at " + destination +
                      ". It includes verified WAVs, candidate history, and exact preset revisions.");
+}
+
+void ProjectDialog::import_archive() {
+    if (score_job_.isRunning() || !resolve_unsaved()) return;
+    load_selected();
+    const auto directory = QFileDialog::getExistingDirectory(this,
+        "Choose a do-we-stay-mute project archive folder");
+    if (directory.isEmpty()) return;
+    const auto imported = library_.import_project_archive(directory);
+    if (const auto* error = std::get_if<dwsm::services::LibraryError>(&imported)) {
+        QMessageBox::warning(this, "Import project archive", qtext(error->message));
+        return;
+    }
+    const auto id = qtext(std::get<std::string>(imported));
+    refresh_sources();
+    refresh_projects(id);
+    load_selected();
+    status_->setText("Project archive imported into this local library. Source WAVs were verified.");
 }
 
 void ProjectDialog::score_candidate() {

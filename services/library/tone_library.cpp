@@ -711,6 +711,11 @@ std::optional<LibraryError> ToneLibrary::export_project_archive(
         const auto attachment = load_audio(source_id);
         if (const auto* error = std::get_if<LibraryError>(&attachment)) return *error;
         const auto& audio = std::get<AudioAttachment>(attachment);
+        const auto source_revisions = revision_numbers(audio.summary.preset_id);
+        const auto* numbers = std::get_if<std::vector<int>>(&source_revisions);
+        if (!numbers || numbers->empty())
+            return LibraryError{"audio source preset has no saved revision"};
+        revisions.insert({audio.summary.preset_id, numbers->front()});
         const QString relative = QString("audio/%1.wav").arg(sources.size() + 1, 4, 10, QChar('0'));
         if (const auto error = write_archive_file(staging_dir.filePath(relative), audio.data))
             return error;
