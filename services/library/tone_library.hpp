@@ -74,6 +74,7 @@ struct CandidateRecord {
     double dynamics_distance{};
     double level_difference_db{};
     std::string decision; // undecided, keep, or retry
+    std::optional<double> attack_distance; // reference attack-density difference, per second
 };
 
 struct ToneProject {

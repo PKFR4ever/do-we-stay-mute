@@ -246,7 +246,11 @@ void ProjectDialog::refresh_history(const QString& selected) {
         item->setData(Qt::UserRole, qtext(candidate.id));
         item->setToolTip("Candidate WAV: " + qtext(candidate.audio_source_id) +
                          "; original level difference: " +
-                         QString::number(candidate.level_difference_db, 'f', 2) + " dB");
+                         QString::number(candidate.level_difference_db, 'f', 2) + " dB" +
+                         (candidate.attack_distance
+                            ? "; attack-density distance: " +
+                              QString::number(*candidate.attack_distance, 'f', 3) + " /s"
+                            : QString{}));
         if (qtext(candidate.id) == selected) history_->setCurrentItem(item);
     }
     if (!history_->currentItem() && history_->count()) history_->setCurrentRow(0);

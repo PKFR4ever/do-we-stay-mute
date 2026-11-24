@@ -81,7 +81,7 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
     if (!query.exec("PRAGMA user_version") || !query.next()) return sql_error(query);
     const int schema_version = query.value(0).toInt();
     query.finish();
-    if (schema_version > 4) return LibraryError{"library schema is newer than this application"};
+    if (schema_version > 5) return LibraryError{"library schema is newer than this application"};
     for (const char* statement : {
              "CREATE TABLE IF NOT EXISTS presets ("
              "id TEXT PRIMARY KEY, name TEXT NOT NULL, engine_id TEXT NOT NULL, "
@@ -157,6 +157,19 @@ std::optional<LibraryError> ToneLibrary::open(const QString& path) {
                  "CREATE INDEX IF NOT EXISTS idx_project_candidates_project ON "
                  "project_candidates(project_id,created_at,id)",
                  "PRAGMA user_version = 4"}) {
+            if (!query.exec(QString::fromLatin1(statement))) {
+                const auto error = sql_error(query);
+                db_.rollback();
+                return error;
+            }
+        }
+        if (!db_.commit()) return db_error(db_);
+    }
+    if (schema_version < 5) {
+        if (!db_.transaction()) return db_error(db_);
+        for (const char* statement : {
+                 "ALTER TABLE project_candidates ADD COLUMN attack_distance REAL",
+                 "PRAGMA user_version = 5"}) {
             if (!query.exec(QString::fromLatin1(statement))) {
                 const auto error = sql_error(query);
                 db_.rollback();
@@ -536,7 +549,7 @@ LibraryResult<ToneProject> ToneLibrary::load_project(const std::string& id) cons
                         utf8(query.value(2).toString()), utf8(query.value(3).toString()), {}};
     query.finish();
     query.prepare("SELECT id,preset_id,revision,audio_source_id,metric_profile,spectral_distance,"
-                  "dynamics_distance,level_difference_db,decision FROM project_candidates "
+                  "dynamics_distance,level_difference_db,decision,attack_distance FROM project_candidates "
                   "WHERE project_id=? ORDER BY created_at,id");
     query.addBindValue(qtext(id));
     if (!query.exec()) return sql_error(query);
@@ -545,7 +558,9 @@ LibraryResult<ToneProject> ToneLibrary::load_project(const std::string& id) cons
             utf8(query.value(1).toString()), query.value(2).toInt(),
             utf8(query.value(3).toString()), utf8(query.value(4).toString()),
             query.value(5).toDouble(), query.value(6).toDouble(),
-            query.value(7).toDouble(), utf8(query.value(8).toString())});
+            query.value(7).toDouble(), utf8(query.value(8).toString()),
+            query.isNull(9) ? std::optional<double>{} :
+                              std::optional<double>{query.value(9).toDouble()}});
     }
     return project;
 }
@@ -570,7 +585,9 @@ std::optional<LibraryError> ToneLibrary::append_candidate(const CandidateRecord&
         return LibraryError{"candidate metric profile must be aligned or reference"};
     if (!std::isfinite(candidate.spectral_distance) || candidate.spectral_distance < 0 ||
         !std::isfinite(candidate.dynamics_distance) || candidate.dynamics_distance < 0 ||
-        !std::isfinite(candidate.level_difference_db))
+        !std::isfinite(candidate.level_difference_db) ||
+        (candidate.attack_distance &&
+         (!std::isfinite(*candidate.attack_distance) || *candidate.attack_distance < 0)))
         return LibraryError{"candidate measurements must be finite and distances nonnegative"};
     if (candidate.decision != "undecided" && candidate.decision != "keep" &&
         candidate.decision != "retry")
@@ -580,7 +597,7 @@ std::optional<LibraryError> ToneLibrary::append_candidate(const CandidateRecord&
     QSqlQuery query(db_);
     query.prepare("INSERT INTO project_candidates(id,project_id,preset_id,revision,"
                   "audio_source_id,metric_profile,spectral_distance,dynamics_distance,"
-                  "level_difference_db,decision) VALUES(?,?,?,?,?,?,?,?,?,?)");
+                  "level_difference_db,decision,attack_distance) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
     query.addBindValue(qtext(candidate.id));
     query.addBindValue(qtext(candidate.project_id));
     query.addBindValue(qtext(candidate.preset_id));
@@ -592,6 +609,7 @@ std::optional<LibraryError> ToneLibrary::append_candidate(const CandidateRecord&
     query.addBindValue(candidate.dynamics_distance);
     query.addBindValue(candidate.level_difference_db);
     query.addBindValue(qtext(candidate.decision));
+    query.addBindValue(candidate.attack_distance ? QVariant{*candidate.attack_distance} : QVariant{});
     if (!query.exec()) return sql_error(query);
     return std::nullopt;
 }

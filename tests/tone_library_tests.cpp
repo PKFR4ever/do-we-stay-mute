@@ -113,6 +113,7 @@ int main(int argc, char* argv[]) {
                      "project rejects a DI in the reference role");
         dwsm::services::CandidateRecord candidate{"candidate-1", "project-1", "tone-1", 2,
             "audio-candidate", "aligned", 0.25, 0.12, -1.5, "undecided"};
+        candidate.attack_distance = 0.75;
         ok &= expect(!library.append_candidate(candidate), "scored preset revision is recorded");
         candidate.id = "candidate-bad";
         candidate.revision = 99;
@@ -122,6 +123,10 @@ int main(int argc, char* argv[]) {
         candidate.spectral_distance = -1;
         ok &= expect(library.append_candidate(candidate).has_value(),
                      "candidate rejects invalid score components");
+        candidate.spectral_distance = 0.25;
+        candidate.attack_distance = -0.5;
+        ok &= expect(library.append_candidate(candidate).has_value(),
+                     "candidate rejects negative attack distance");
         ok &= expect(!library.decide_candidate("candidate-1", "keep"),
                      "user decision updates candidate without changing score");
     }
@@ -169,7 +174,8 @@ int main(int argc, char* argv[]) {
                          history->di_audio_id == "audio-di" && history->candidates.size() == 1 &&
                          history->candidates[0].revision == 2 &&
                          history->candidates[0].decision == "keep" &&
-                         history->candidates[0].spectral_distance == 0.25,
+                         history->candidates[0].spectral_distance == 0.25 &&
+                         history->candidates[0].attack_distance == 0.75,
                      "tone project, exact revision, score, and decision survive reopen");
         ok &= expect(!reopened.export_backup(backup_path), "consistent SQLite backup is created");
         ok &= expect(reopened.export_backup(backup_path).has_value(),
