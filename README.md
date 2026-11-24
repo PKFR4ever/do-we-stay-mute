@@ -96,3 +96,5 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 Audio recordings and device dumps are ignored by Git by default. Keep your own backup of any expendable test preset before hardware experiments.
 
 The desktop sidebar shows Alt+1 through Alt+5 shortcuts for switching among its five pages; each page item also lists its shortcut in a tooltip.
+
+An engine-neutral search can save its full run after every candidate with `save_search_checkpoint` and resume the same seeded sequence after loading that JSON file. The checkpoint is replaced atomically and its seed is stored as an exact decimal string. A synthetic test verifies interruption, reload, resume, and rejection of malformed files. No desktop search job or Ampero control is connected to this service yet.

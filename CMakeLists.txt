@@ -32,6 +32,11 @@ target_include_directories(dwsm_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(dwsm_library PUBLIC cxx_std_20)
 target_link_libraries(dwsm_library PUBLIC dwsm_preset_json Qt6::Sql)
 
+add_library(dwsm_session STATIC services/session/search_checkpoint.cpp)
+target_include_directories(dwsm_session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(dwsm_session PUBLIC cxx_std_20)
+target_link_libraries(dwsm_session PUBLIC dwsm_preset_json Qt6::Core)
+
 if(WIN32)
     add_executable(dwsm_desktop app/desktop/main.cpp app/desktop/library_page.cpp
                                 app/desktop/device_page.cpp app/desktop/audio_import_page.cpp
@@ -113,6 +118,9 @@ if(BUILD_TESTING)
     add_executable(bounded_search_tests tests/bounded_search_tests.cpp)
     target_link_libraries(bounded_search_tests PRIVATE dwsm_core)
     add_test(NAME bounded_search_tests COMMAND bounded_search_tests)
+    add_executable(search_checkpoint_tests tests/search_checkpoint_tests.cpp)
+    target_link_libraries(search_checkpoint_tests PRIVATE dwsm_session)
+    add_test(NAME search_checkpoint_tests COMMAND search_checkpoint_tests)
     add_executable(ab_playback_tests tests/ab_playback_tests.cpp)
     target_link_libraries(ab_playback_tests PRIVATE dwsm_core)
     add_test(NAME ab_playback_tests COMMAND ab_playback_tests)

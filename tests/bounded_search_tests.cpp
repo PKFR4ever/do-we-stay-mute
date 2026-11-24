@@ -45,7 +45,7 @@ int main() {
     };
     std::size_t checkpoints = 0;
     const auto result = dwsm::optimizer::search_bounded(base, caps, selected, config, evaluator,
-        [&](const dwsm::optimizer::Candidate&) { ++checkpoints; });
+        [&](const dwsm::optimizer::SearchRun&) { ++checkpoints; return true; });
     const auto* run = std::get_if<dwsm::optimizer::SearchRun>(&result);
     if (!run || !run->best_index || run->history.empty() ||
         run->history.size() > config.max_evaluations || checkpoints != run->history.size() ||
@@ -73,7 +73,10 @@ int main() {
         [&](const dwsm::preset::TonePreset& tone) -> std::optional<double> {
             ++resumed_evaluations;
             return evaluator(tone);
-        }, [&](const dwsm::optimizer::Candidate&) { ++resumed_checkpoints; },
+        }, [&](const dwsm::optimizer::SearchRun&) {
+            ++resumed_checkpoints;
+            return true;
+        },
         {}, stopped);
     const auto* continued = std::get_if<dwsm::optimizer::SearchRun>(&resumed);
     if (!continued || continued->canceled ||
@@ -91,6 +94,14 @@ int main() {
     if (!std::holds_alternative<dwsm::optimizer::SearchFailure>(
             dwsm::optimizer::search_bounded(base, caps, selected, config, evaluator,
                                              {}, {}, &invalid_resume))) return 1;
+    std::size_t failed_evaluations = 0;
+    if (!std::holds_alternative<dwsm::optimizer::SearchFailure>(
+            dwsm::optimizer::search_bounded(base, caps, selected, config,
+                [&](const dwsm::preset::TonePreset& tone) -> std::optional<double> {
+                    ++failed_evaluations;
+                    return evaluator(tone);
+                }, [](const dwsm::optimizer::SearchRun&) { return false; })) ||
+        failed_evaluations != 1) return 1;
 
     auto unknown = caps;
     unknown.slots.clear();
