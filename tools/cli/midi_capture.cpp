@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -101,7 +102,7 @@ void print_events(const Capture& capture) {
     }
 }
 
-int capture_for(int seconds) {
+int capture_for(int seconds, bool arm) {
     UINT input_id = 0;
     if (!find_input(input_id)) {
         return 1;
@@ -134,13 +135,29 @@ int capture_for(int seconds) {
         }
         ++queued;
     }
-    if (result == MMSYSERR_NOERROR) {
+    bool canceled = false;
+    if (result == MMSYSERR_NOERROR && arm) {
+        std::cout << "Ampero MIDI input ready. Press Enter in this terminal when ready.\n"
+                     "A local 5-second countdown will start before listening.\n" << std::flush;
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            std::cerr << "No local start key received.\n";
+            canceled = true;
+        } else {
+            for (int remaining = 5; remaining > 0; --remaining) {
+                std::cout << "Listening in " << remaining << "...\n" << std::flush;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
+        }
+    }
+    if (result == MMSYSERR_NOERROR && !canceled) {
         result = midiInStart(input);
         if (result == MMSYSERR_NOERROR) {
-            std::cout << "Listening on Ampero One MIDI input for " << seconds
-                      << " second(s); receive-only.\n";
+            std::cout << "LISTENING NOW on Ampero One MIDI input for " << seconds
+                      << " second(s); receive-only.\n" << std::flush;
             std::this_thread::sleep_for(std::chrono::seconds(seconds));
             result = midiInStop(input);
+            std::cout << "Listening stopped.\n" << std::flush;
         }
     }
     const auto reset_result = midiInReset(input);
@@ -163,6 +180,7 @@ int capture_for(int seconds) {
                   << " (prepared " << prepared << ", queued " << queued << ").\n";
         return 1;
     }
+    if (canceled) return 2;
     print_events(capture);
     return 0;
 }
@@ -171,13 +189,15 @@ int capture_for(int seconds) {
 
 int main(int argc, char* argv[]) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "Usage: midi_capture --seconds <1..60>\n"
+        std::cout << "Usage: midi_capture --seconds <1..60> [--arm]\n"
                      "Listen to the Ampero One MIDI input (receive-only; sends no data).\n"
+                     "--arm waits for Enter, then counts down 5 seconds in this terminal.\n"
                      "Shows short messages and only the first 16 bytes of each SysEx.\n";
         return 0;
     }
-    if (argc != 3 || std::string_view(argv[1]) != "--seconds") {
-        std::cerr << "Usage: midi_capture --seconds <1..60>\n";
+    const bool arm = argc == 4 && std::string_view(argv[3]) == "--arm";
+    if ((argc != 3 && !arm) || std::string_view(argv[1]) != "--seconds") {
+        std::cerr << "Usage: midi_capture --seconds <1..60> [--arm]\n";
         return 2;
     }
     char* end = nullptr;
@@ -186,5 +206,5 @@ int main(int argc, char* argv[]) {
         std::cerr << "Duration must be between 1 and 60 seconds.\n";
         return 2;
     }
-    return capture_for(static_cast<int>(seconds));
+    return capture_for(static_cast<int>(seconds), arm);
 }

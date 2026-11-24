@@ -75,6 +75,8 @@ With an Ampero One connected, `build/Debug/device_probe.exe --check-open-ampero`
 
 `build/Debug/midi_capture.exe --seconds 10` passively listens on the uniquely named Ampero MIDI input for a bounded interval. It prints event counts, short messages and only a 16-byte SysEx prefix; it sends nothing. Keep any more detailed device traces private.
 
+For editor-interaction probes, run `build/Debug/midi_capture.exe --seconds 20 --arm` in a local terminal. Press Enter there when ready, switch to the editor during the five-second countdown, and use its `LISTENING NOW` / `Listening stopped` lines as local timing cues. The tool sees device-to-host MIDI only; an empty result does not rule out host-to-device editor traffic.
+
 `build/Debug/audio_probe.exe --json` lists Windows legacy audio inputs and outputs. It does not play or record audio, and its format mask is not proof of ASIO support or a working USB reamp route.
 
 `build/Debug/audio_capture.exe --seconds 10 --out build/ampero-input-test.wav` records the uniquely named Ampero One USB audio input as stereo PCM16, preferring 48 kHz and falling back to 44.1 kHz. It reports duration, peak, RMS and clipped samples per channel, and refuses to overwrite a file. This checks input capture only; it does not play a DI through the pedal or establish a reamp route.

@@ -78,6 +78,6 @@ Build the project, connect the device, then run `build/Debug/device_probe.exe --
 
 Run `build/Debug/audio_probe.exe --json` with the pedal connected and disconnected, and compare the lists. A real reamp test must separately play a known DI through the selected hardware route, capture its output, and measure clipping, silence, latency, and repeatability.
 
-Run `build/Debug/midi_capture.exe --seconds 10` to listen to the exact Ampero MIDI input name for a bounded period. It reports event counts, short MIDI messages, and up to 16 bytes of each SysEx message. Keep any device-specific trace private. This is receive-only and cannot observe the editor's outgoing messages.
+Run `build/Debug/midi_capture.exe --seconds 10` to listen to the exact Ampero MIDI input name for a bounded period. It reports event counts, short MIDI messages, and up to 16 bytes of each SysEx message. Keep any device-specific trace private. This is receive-only and cannot observe the editor's outgoing messages. Add `--arm` for an editor-interaction test: it opens the input, waits for Enter in the local terminal, counts down five seconds, prints `LISTENING NOW`, then listens for the requested interval and prints `Listening stopped`. An idle one-second armed run on 2026-11-24 returned zero events and closed normally. Chat messages are not used as timing cues.
 
 No MIDI write or persistent slot-save command has been verified. Manual editing through the official software remains the fallback.
