@@ -1,4 +1,5 @@
 #include "app/desktop/library_page.hpp"
+#include "app/desktop/setlist_dialog.hpp"
 
 #include "services/preset_json/preset_json.hpp"
 
@@ -72,6 +73,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     auto* new_button = new QPushButton("New local preset");
     auto* import_button = new QPushButton("Import JSON");
     auto* refresh_button = new QPushButton("Refresh");
+    auto* setlists_button = new QPushButton("Setlists");
     edit_button_ = new QPushButton("Edit JSON");
     duplicate_button_ = new QPushButton("Duplicate");
     favorite_button_ = new QPushButton("Favorite");
@@ -79,6 +81,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     actions->addWidget(new_button);
     actions->addWidget(import_button);
     actions->addWidget(refresh_button);
+    actions->addWidget(setlists_button);
     actions->addWidget(edit_button_);
     actions->addWidget(duplicate_button_);
     actions->addWidget(favorite_button_);
@@ -97,6 +100,11 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
     connect(import_button, &QPushButton::clicked, this, [this] { import_json(); });
     connect(refresh_button, &QPushButton::clicked, this,
             [this] { refresh(current_id()); });
+    connect(setlists_button, &QPushButton::clicked, this, [this] {
+        if (!ready_) return;
+        SetlistDialog dialog(library_, this);
+        dialog.exec();
+    });
     connect(edit_button_, &QPushButton::clicked, this, [this] { edit_json(); });
     connect(duplicate_button_, &QPushButton::clicked, this, [this] { duplicate_current(); });
     connect(favorite_button_, &QPushButton::clicked, this, [this] { toggle_favorite(); });
@@ -107,6 +115,7 @@ LibraryPage::LibraryPage(const QString& database_path, QWidget* parent) : QWidge
         new_button->setEnabled(false);
         import_button->setEnabled(false);
         refresh_button->setEnabled(false);
+        setlists_button->setEnabled(false);
     } else {
         ready_ = true;
         refresh();

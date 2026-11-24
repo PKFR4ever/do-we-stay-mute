@@ -26,6 +26,8 @@ The library service also supports editing by saving a revised preset, duplicatio
 
 SQLite schema v2 adds local rehearsal setlists. A setlist stores ordered song/section entries, their local preset IDs, notes, and optional planned hardware slot labels. Saves are transactional, reject missing presets and conflicting mappings of one slot to different presets, and migrate existing v1 libraries. The slot labels are local planning data until actual device slot IDs and writes are verified.
 
+The desktop library's **Setlists** dialog creates a rehearsal list, adds song sections linked to local presets, reorders or removes entries, and saves the plan. Unsaved changes prompt before switching lists or closing. The planned slot labels do not imply that the pedal contains those presets.
+
 `build/Debug/library_cli.exe` exposes this local library without a GUI. For example:
 
 ```powershell
