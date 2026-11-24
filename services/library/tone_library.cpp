@@ -10,11 +10,16 @@
 #include <QUuid>
 #include <QFileInfo>
 #include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
+#include <set>
 #include <utility>
 #include <sstream>
 
@@ -50,6 +55,17 @@ std::optional<LibraryError> require_audio_role(const QSqlDatabase& db,
     if (!query.next()) return LibraryError{"referenced audio attachment does not exist"};
     if (query.value(0).toString() != QString::fromLatin1(role))
         return LibraryError{"audio attachment has the wrong role"};
+    return std::nullopt;
+}
+
+std::optional<LibraryError> write_archive_file(const QString& path, const QByteArray& data) {
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return LibraryError{"cannot create archive file: " + utf8(path)};
+    const bool written = file.write(data) == data.size();
+    file.close();
+    if (!written || file.error() != QFileDevice::NoError)
+        return LibraryError{"cannot finish archive file: " + utf8(path)};
     return std::nullopt;
 }
 
@@ -625,6 +641,101 @@ std::optional<LibraryError> ToneLibrary::decide_candidate(const std::string& id,
     query.addBindValue(qtext(id));
     if (!query.exec()) return sql_error(query);
     if (query.numRowsAffected() != 1) return LibraryError{"candidate not found"};
+    return std::nullopt;
+}
+
+std::optional<LibraryError> ToneLibrary::export_project_archive(
+    const std::string& id, const QString& destination) const {
+    const auto loaded = load_project(id);
+    if (const auto* error = std::get_if<LibraryError>(&loaded)) return *error;
+    const auto& project = std::get<ToneProject>(loaded);
+    const QFileInfo target(destination);
+    if (destination.isEmpty() || !target.isAbsolute())
+        return LibraryError{"archive destination must be an absolute folder path"};
+    if (target.exists()) return LibraryError{"archive destination already exists"};
+    const auto parent = target.absoluteDir();
+    if (!parent.exists()) return LibraryError{"archive parent folder does not exist"};
+    const QString stage_path = parent.absoluteFilePath(
+        ".dwsm-project-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+    if (!QDir().mkdir(stage_path)) return LibraryError{"cannot create temporary archive folder"};
+    struct StageCleanup {
+        QString path;
+        bool committed{};
+        ~StageCleanup() { if (!committed) QDir(path).removeRecursively(); }
+    } staging{stage_path};
+    QDir staging_dir(stage_path);
+    if (!staging_dir.mkdir("audio") || !staging_dir.mkdir("presets"))
+        return LibraryError{"cannot create archive subfolders"};
+
+    QJsonObject manifest{{"format", "do-we-stay-mute-tone-project"},
+                         {"version", 1}, {"id", qtext(project.id)},
+                         {"name", qtext(project.name)}, {"notes", qtext(project.notes)},
+                         {"reference_audio_id", qtext(project.reference_audio_id)},
+                         {"di_audio_id", qtext(project.di_audio_id)},
+                         {"provenance", "Local metadata; candidate hardware origin is not verified."}};
+    std::set<std::string> source_ids;
+    if (!project.reference_audio_id.empty()) source_ids.insert(project.reference_audio_id);
+    if (!project.di_audio_id.empty()) source_ids.insert(project.di_audio_id);
+    std::set<std::pair<std::string, int>> revisions;
+    QJsonArray candidates;
+    for (const auto& candidate : project.candidates) {
+        if (!candidate.audio_source_id.empty()) source_ids.insert(candidate.audio_source_id);
+        revisions.insert({candidate.preset_id, candidate.revision});
+        QJsonObject row{{"id", qtext(candidate.id)},
+                        {"preset_id", qtext(candidate.preset_id)},
+                        {"revision", candidate.revision},
+                        {"audio_source_id", qtext(candidate.audio_source_id)},
+                        {"metric_profile", qtext(candidate.metric_profile)},
+                        {"spectral_distance", candidate.spectral_distance},
+                        {"dynamics_distance", candidate.dynamics_distance},
+                        {"level_difference_db", candidate.level_difference_db},
+                        {"decision", qtext(candidate.decision)}};
+        if (candidate.attack_distance) row.insert("attack_distance", *candidate.attack_distance);
+        candidates.append(row);
+    }
+    manifest.insert("candidates", candidates);
+
+    QJsonArray sources;
+    for (const auto& source_id : source_ids) {
+        const auto attachment = load_audio(source_id);
+        if (const auto* error = std::get_if<LibraryError>(&attachment)) return *error;
+        const auto& audio = std::get<AudioAttachment>(attachment);
+        const QString relative = QString("audio/%1.wav").arg(sources.size() + 1, 4, 10, QChar('0'));
+        if (const auto error = write_archive_file(staging_dir.filePath(relative), audio.data))
+            return error;
+        sources.append(QJsonObject{{"id", qtext(audio.summary.id)},
+            {"preset_id", qtext(audio.summary.preset_id)},
+            {"role", qtext(audio.summary.role)},
+            {"filename", qtext(audio.summary.filename)},
+            {"notes", qtext(audio.summary.notes)},
+            {"sha256", qtext(audio.summary.sha256)},
+            {"byte_size", static_cast<double>(audio.summary.byte_size)},
+            {"path", relative}});
+    }
+    manifest.insert("audio_sources", sources);
+
+    QJsonArray snapshots;
+    for (const auto& [preset_id, revision] : revisions) {
+        const auto preset = load_revision(preset_id, revision);
+        if (const auto* error = std::get_if<LibraryError>(&preset)) return *error;
+        const auto encoded = export_preset_json(std::get<preset::TonePreset>(preset));
+        if (const auto* error = std::get_if<JsonError>(&encoded))
+            return LibraryError{"cannot encode archive preset: " + error->message};
+        const QString relative = QString("presets/%1.json").arg(
+            snapshots.size() + 1, 4, 10, QChar('0'));
+        const auto& json = std::get<std::string>(encoded);
+        if (const auto error = write_archive_file(staging_dir.filePath(relative),
+                QByteArray(json.data(), static_cast<qsizetype>(json.size())))) return error;
+        snapshots.append(QJsonObject{{"preset_id", qtext(preset_id)},
+                                     {"revision", revision}, {"path", relative}});
+    }
+    manifest.insert("preset_revisions", snapshots);
+    if (const auto error = write_archive_file(staging_dir.filePath("project.json"),
+            QJsonDocument(manifest).toJson(QJsonDocument::Indented))) return error;
+    if (target.exists()) return LibraryError{"archive destination appeared during export"};
+    if (!QDir().rename(stage_path, destination))
+        return LibraryError{"cannot finalize archive folder"};
+    staging.committed = true;
     return std::nullopt;
 }
 

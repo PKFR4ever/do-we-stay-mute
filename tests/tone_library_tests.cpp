@@ -3,6 +3,10 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QUuid>
@@ -25,6 +29,7 @@ int main(int argc, char* argv[]) {
     const auto path = QCoreApplication::applicationDirPath() + "/tone-library-" +
                       QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
     const auto backup_path = path + ".backup.sqlite";
+    const auto archive_path = path + ".project";
     dwsm::preset::TonePreset tone{"tone-1", "First name", "local-plan", "V1.2", {},
                                   {"clean"}, "original"};
     bool ok = true;
@@ -177,6 +182,27 @@ int main(int argc, char* argv[]) {
                          history->candidates[0].spectral_distance == 0.25 &&
                          history->candidates[0].attack_distance == 0.75,
                      "tone project, exact revision, score, and decision survive reopen");
+        const auto archive_error = reopened.export_project_archive("project-1", archive_path);
+        if (archive_error) std::cerr << archive_error->message << '\n';
+        ok &= expect(!archive_error,
+                     "project archive exports into a new folder");
+        QFile manifest_file(archive_path + "/project.json");
+        const bool manifest_open = manifest_file.open(QIODevice::ReadOnly);
+        const auto manifest = QJsonDocument::fromJson(manifest_open ? manifest_file.readAll() : QByteArray{});
+        const auto root = manifest.object();
+        const auto archived_sources = root.value("audio_sources").toArray();
+        const auto archived_snapshots = root.value("preset_revisions").toArray();
+        bool complete_files = manifest_open && root.value("candidates").toArray().size() == 1 &&
+                              archived_sources.size() == 3 && archived_snapshots.size() == 1;
+        for (const auto& source : archived_sources)
+            complete_files &= QFile::exists(archive_path + "/" +
+                                            source.toObject().value("path").toString());
+        for (const auto& snapshot : archived_snapshots)
+            complete_files &= QFile::exists(archive_path + "/" +
+                                            snapshot.toObject().value("path").toString());
+        ok &= expect(complete_files, "archive contains manifest, exact revision, and WAV files");
+        ok &= expect(reopened.export_project_archive("project-1", archive_path).has_value(),
+                     "project archive refuses to overwrite its destination");
         ok &= expect(!reopened.export_backup(backup_path), "consistent SQLite backup is created");
         ok &= expect(reopened.export_backup(backup_path).has_value(),
                      "backup refuses to overwrite existing file");
@@ -200,6 +226,7 @@ int main(int argc, char* argv[]) {
     QFile::remove(backup_path);
     QFile::remove(backup_path + "-wal");
     QFile::remove(backup_path + "-shm");
+    QDir(archive_path).removeRecursively();
     const auto legacy_path = QCoreApplication::applicationDirPath() + "/tone-library-legacy-" +
                              QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite";
     {

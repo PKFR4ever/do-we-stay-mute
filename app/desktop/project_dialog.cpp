@@ -8,6 +8,7 @@
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -98,7 +99,12 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     form->addRow("Notes", notes_);
     layout->addLayout(form);
     save_button_ = new QPushButton("Save local project");
-    layout->addWidget(save_button_);
+    archive_button_ = new QPushButton("Archive this project");
+    auto* save_row = new QHBoxLayout;
+    save_row->addWidget(save_button_);
+    save_row->addWidget(archive_button_);
+    save_row->addStretch();
+    layout->addLayout(save_row);
 
     layout->addWidget(new QLabel("Candidate history - exact saved preset revisions"));
     history_ = new QListWidget;
@@ -129,6 +135,7 @@ ProjectDialog::ProjectDialog(dwsm::services::ToneLibrary& library, QWidget* pare
     });
     connect(new_button_, &QPushButton::clicked, this, [this] { create_new(); });
     connect(score_button_, &QPushButton::clicked, this, [this] { score_candidate(); });
+    connect(archive_button_, &QPushButton::clicked, this, [this] { export_archive(); });
     connect(&score_job_, &QFutureWatcher<ProjectScoreResult>::finished, this, [this] {
         set_scoring_busy(false);
         const auto result = score_job_.result();
@@ -239,6 +246,7 @@ bool ProjectDialog::load_selected() {
         dirty_ = false;
         save_button_->setEnabled(false);
         score_button_->setEnabled(false);
+        archive_button_->setEnabled(false);
         status_->setText("Create a local project to organize a reference and candidate history.");
         return true;
     }
@@ -260,6 +268,7 @@ bool ProjectDialog::load_selected() {
     dirty_ = false;
     save_button_->setEnabled(false);
     score_button_->setEnabled(true);
+    archive_button_->setEnabled(true);
     status_->setText("Loaded local project. Candidate choices never change device slots.");
     return true;
 }
@@ -302,6 +311,7 @@ void ProjectDialog::create_new() {
     dirty_ = true;
     save_button_->setEnabled(true);
     score_button_->setEnabled(true);
+    archive_button_->setEnabled(true);
     status_->setText("New project is unsaved. Choose attached sources and save locally.");
 }
 
@@ -360,6 +370,22 @@ void ProjectDialog::set_scoring_busy(bool busy) {
     di_->setEnabled(!busy);
     save_button_->setEnabled(!busy && dirty_);
     score_button_->setEnabled(!busy && !project_.id.empty());
+    archive_button_->setEnabled(!busy && !project_.id.empty());
+}
+
+void ProjectDialog::export_archive() {
+    if (project_.id.empty() || score_job_.isRunning()) return;
+    if (dirty_ && !save()) return;
+    const auto destination = QFileDialog::getSaveFileName(this,
+        "Choose a new folder name for this project archive", qtext(project_.name), {},
+        nullptr, QFileDialog::DontConfirmOverwrite);
+    if (destination.isEmpty()) return;
+    if (const auto error = library_.export_project_archive(project_.id, destination)) {
+        QMessageBox::warning(this, "Archive project", qtext(error->message));
+        return;
+    }
+    status_->setText("Project archive created at " + destination +
+                     ". It includes verified WAVs, candidate history, and exact preset revisions.");
 }
 
 void ProjectDialog::score_candidate() {

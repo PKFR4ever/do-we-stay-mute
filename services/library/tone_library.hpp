@@ -122,6 +122,9 @@ public:
     std::optional<LibraryError> append_candidate(const CandidateRecord& candidate);
     std::optional<LibraryError> decide_candidate(const std::string& id,
                                                  const std::string& decision);
+    // Creates a new self-contained folder; never overwrites an existing destination.
+    std::optional<LibraryError> export_project_archive(const std::string& id,
+                                                       const QString& destination) const;
 
 private:
     QString connection_name_;
