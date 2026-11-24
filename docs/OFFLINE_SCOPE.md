@@ -14,6 +14,6 @@ The [23-test CTest suite](../CMakeLists.txt) passed on Windows Debug after the o
 
 ## Next evidence that does not require a guitar
 
-With Ampero Editor connected, the user ran `midi_capture --seconds 20 --arm` locally and switched among several presets during `LISTENING NOW`. It received zero device-to-host events; both WinMM ports still opened afterward. This does not rule out host-to-device commands or another transport. The desktop's automated accessibility audit passed for 37 named controls and 42 Tab transitions, while a human keyboard pass and actual screen-reader speech remain open because native computer control was unavailable and the user did not enable Narrator.
+With Ampero Editor connected, the user ran `midi_capture --seconds 20 --arm` locally and switched among several presets during `LISTENING NOW`. It received zero device-to-host events; both WinMM ports still opened afterward. This does not rule out host-to-device commands or another transport. The desktop's automated accessibility audit passed for 37 named controls and 42 Tab transitions. The user confirmed the rebuilt UI displays and Alt+number shortcuts work. A human Tab traversal and actual screen-reader speech remain open because native computer control was unavailable and the user did not enable Narrator.
 
 Real tone matching, device synchronization and rehearsal acceptance still require the physical pedal route, verified V1.2 commands and user listening. No firmware update or device write was performed by this offline work.
