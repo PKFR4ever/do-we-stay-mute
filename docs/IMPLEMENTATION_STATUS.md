@@ -2,6 +2,8 @@
 
 This is a tested-status companion to [ROADMAP.md](../ROADMAP.md). A local/offline feature does not imply control over Ampero One V1.2. The roadmap's acceptance gates remain open until the real-device checks pass.
 
+The [offline scope audit](OFFLINE_SCOPE.md) groups the remaining gates by the evidence needed to finish them.
+
 | Area | Working now | Still required |
 |---|---|---|
 | M0 device and audio probes | Read-only MIDI/audio endpoint inventory with three-second desktop refresh, MIDI open/close, passive input capture, WinMM PCM16 driver-format queries, USB input recording with local arm cue, Dry/Effect split and WAV inspection, and bounded lifecycle/endpoint diagnostic logging. | Observe an actual read command, map a parameter and legal bounds, test reversible write/read-back, establish supported reamp playback, repeatability and latency. V1.2 exposes no REAMP switch in the user's observed USB menu. |

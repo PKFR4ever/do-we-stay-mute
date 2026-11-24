@@ -18,6 +18,8 @@ This roadmap turns [`DESIGNE.md`](./DESIGNE.md) into ordered, testable milestone
 
 > **Gate policy:** If a key Ampero One protocol function is not available, write down the limitation and take the fallback path (manual device editing + offline analysis) instead of claiming it works. Each milestone may be split into smaller releases.
 
+The unchecked boxes below remain milestone acceptance gates; many individual offline building blocks are already implemented. See [tested implementation status](docs/IMPLEMENTATION_STATUS.md) and the [offline scope audit](docs/OFFLINE_SCOPE.md) before interpreting a box as missing code or as verified device support.
+
 ---
 
 ## M0 — prove the cable works

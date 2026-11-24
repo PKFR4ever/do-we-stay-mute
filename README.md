@@ -5,6 +5,7 @@
 A personal guitar tone workstation for the Hotone Ampero One. The project is in the M0 hardware-verification stage described in [ROADMAP.md](ROADMAP.md), with product and architecture details in [DESIGNE.md](DESIGNE.md).
 
 See [implementation status](docs/IMPLEMENTATION_STATUS.md) for which milestone pieces are working locally and which still need real-device verification.
+The [offline scope audit](docs/OFFLINE_SCOPE.md) maps the remaining roadmap gates to the hardware, listening, or live UI evidence they require.
 
 ## Build (Windows)
 
