@@ -107,6 +107,8 @@ The desktop keeps a best-effort rolling diagnostic log at `<selected-library>.di
 
 An engine-neutral search can save its full run after every candidate with `save_search_checkpoint` and resume the same seeded sequence after loading that JSON file. The checkpoint is replaced atomically and its seed is stored as an exact decimal string. A synthetic test verifies interruption, reload, resume, and rejection of malformed files. No desktop search job or Ampero control is connected to this service yet.
 
+`run_checkpointed_search` connects those two pieces for an offline evaluator: it loads an existing matching checkpoint or starts a new bounded run, writes every new candidate before continuing, and reports corrupt, mismatched, or unwritable checkpoint paths without replacing an existing valid run. A synthetic interruption/restart test verifies that previously scored candidates are not evaluated twice. The desktop still needs a verified renderer and capability table before it can run this against the pedal.
+
 `search_staged` composes up to four validated fixed-chain stages with a total budget of 1000 evaluations. Each stage starts from the previous stage's best preset and changes only its selected unlocked parameters; a synthetic test checks the parameter boundary and improvement. This is an offline engine-neutral building block, not a verified Ampero optimization run.
 
 `search_chains` compares up to eight staged candidate effect chains under one total evaluation budget. It rejects chains absent from the supplied engine capability registry and reports the best candidate across chains. Tests use synthetic model IDs; the Ampero V1.2 registry is still unknown, so this does not select or apply real pedal models.
