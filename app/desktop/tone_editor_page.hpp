@@ -22,6 +22,7 @@ private:
     void create_new();
     void add_module();
     void remove_module();
+    void edit_raw_parameter();
     void mark_dirty();
     void set_editing_enabled(bool enabled);
 
@@ -36,6 +37,7 @@ private:
     QPushButton* save_button_{};
     QPushButton* add_button_{};
     QPushButton* remove_button_{};
+    QPushButton* edit_parameter_button_{};
     bool ready_{};
     bool dirty_{};
     bool loading_{};

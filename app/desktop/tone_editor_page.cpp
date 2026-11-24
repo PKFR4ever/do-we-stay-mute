@@ -14,6 +14,8 @@
 #include <QVBoxLayout>
 
 #include <variant>
+#include <cmath>
+#include <limits>
 
 namespace {
 
@@ -76,9 +78,11 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     auto* actions = new QHBoxLayout;
     add_button_ = new QPushButton("Add module");
     remove_button_ = new QPushButton("Remove module");
+    edit_parameter_button_ = new QPushButton("Edit existing raw value");
     save_button_ = new QPushButton("Save local revision");
     actions->addWidget(add_button_);
     actions->addWidget(remove_button_);
+    actions->addWidget(edit_parameter_button_);
     actions->addStretch();
     actions->addWidget(save_button_);
     layout->addLayout(actions);
@@ -93,6 +97,7 @@ ToneEditorPage::ToneEditorPage(const QString& database_path, QWidget* parent) : 
     connect(save_button_, &QPushButton::clicked, this, [this] { save_current(); });
     connect(add_button_, &QPushButton::clicked, this, [this] { add_module(); });
     connect(remove_button_, &QPushButton::clicked, this, [this] { remove_module(); });
+    connect(edit_parameter_button_, &QPushButton::clicked, this, [this] { edit_raw_parameter(); });
     connect(name_, &QLineEdit::textChanged, this, [this] { mark_dirty(); });
     connect(tags_, &QLineEdit::textChanged, this, [this] { mark_dirty(); });
     connect(notes_, &QPlainTextEdit::textChanged, this, [this] { mark_dirty(); });
@@ -118,6 +123,7 @@ void ToneEditorPage::set_editing_enabled(bool enabled) {
     modules_->setEnabled(enabled);
     add_button_->setEnabled(enabled);
     remove_button_->setEnabled(enabled);
+    edit_parameter_button_->setEnabled(enabled);
     save_button_->setEnabled(enabled && dirty_);
 }
 
@@ -186,7 +192,7 @@ bool ToneEditorPage::load_selected() {
     dirty_ = false;
     set_editing_enabled(true);
     status_->setText("Loaded local preset " + qtext(working_.id) +
-                     ". Raw parameters can be edited in the library JSON view.");
+                     ". Existing raw values can be edited locally; Ampero ranges are unverified.");
     return true;
 }
 
@@ -289,5 +295,66 @@ void ToneEditorPage::remove_module() {
                               "This module has raw parameter values. Remove it from the next local revision?")
             != QMessageBox::Yes) return;
     delete modules_->takeItem(modules_->row(item));
+    mark_dirty();
+}
+
+void ToneEditorPage::edit_raw_parameter() {
+    auto* item = modules_->currentItem();
+    if (!item) return;
+    const int index = item->data(Qt::UserRole).toInt();
+    if (index < 0 || index >= static_cast<int>(working_.modules.size())) {
+        QMessageBox::information(this, "Raw parameters",
+                                 "Save the new local module first before editing its parameters.");
+        return;
+    }
+    auto& module = working_.modules[static_cast<std::size_t>(index)];
+    if (module.parameters.empty()) {
+        QMessageBox::information(this, "Raw parameters",
+                                 "This module has no existing raw parameter values. Unknown IDs cannot be added here.");
+        return;
+    }
+    QStringList names;
+    for (const auto& [id, value] : module.parameters) {
+        (void)value;
+        names << qtext(id);
+    }
+    bool accepted = false;
+    const auto name = QInputDialog::getItem(this, "Existing raw parameter",
+                                            "Parameter ID:", names, 0, false, &accepted);
+    if (!accepted || name.isEmpty()) return;
+    auto& value = module.parameters.at(utf8(name));
+    if (auto* integer = std::get_if<std::int64_t>(&value)) {
+        const auto input = QInputDialog::getText(this, "Integer raw value",
+            "New signed 64-bit value (hardware range unverified):", QLineEdit::Normal,
+            QString::number(*integer), &accepted).trimmed();
+        if (!accepted) return;
+        bool valid = false;
+        const auto parsed = input.toLongLong(&valid);
+        if (!valid) {
+            QMessageBox::warning(this, "Invalid raw value", "Enter a signed 64-bit integer.");
+            return;
+        }
+        *integer = parsed;
+    } else if (auto* floating = std::get_if<double>(&value)) {
+        const auto input = QInputDialog::getText(this, "Floating-point raw value",
+            "New finite value (hardware range unverified):", QLineEdit::Normal,
+            QString::number(*floating, 'g', std::numeric_limits<double>::max_digits10),
+            &accepted).trimmed();
+        if (!accepted) return;
+        bool valid = false;
+        const auto parsed = input.toDouble(&valid);
+        if (!valid || !std::isfinite(parsed)) {
+            QMessageBox::warning(this, "Invalid raw value", "Enter a finite number.");
+            return;
+        }
+        *floating = parsed;
+    } else {
+        const auto answer = QInputDialog::getItem(this, "Boolean raw value", "New value:",
+            {"false", "true"}, std::get<bool>(value) ? 1 : 0, false, &accepted);
+        if (!accepted) return;
+        value = answer == "true";
+    }
+    item->setToolTip(QString::number(module.parameters.size()) + " raw parameter(s); " +
+                     name + " changed locally");
     mark_dirty();
 }
