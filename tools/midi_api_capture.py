@@ -143,7 +143,7 @@ def main() -> int:
                     print(f"Capturing in {remaining}...", flush=True)
                     time.sleep(1)
             active = True
-            print(f"CAPTURING NOW for {args.seconds} second(s): switch existing presets; do not save.", flush=True)
+            print(f"CAPTURING NOW for {args.seconds} second(s): perform the planned Editor action; do not save.", flush=True)
             deadline = time.monotonic() + args.seconds
             while time.monotonic() < deadline and not detached:
                 time.sleep(0.1)
