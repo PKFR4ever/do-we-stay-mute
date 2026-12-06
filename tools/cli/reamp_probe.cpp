@@ -2,6 +2,11 @@
 #define NOMINMAX
 #include <windows.h>
 #include <mmsystem.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <propvarutil.h>
+#include <wrl/client.h>
 
 #include "dwsm/audio/mono_clip.hpp"
 
@@ -64,6 +69,84 @@ bool unique_ampero_endpoints(UINT& input_id, UINT& output_id) {
     std::cerr << "Expected one Ampero One audio input and output; found " << inputs << " input(s), "
               << outputs << " output(s). No stream opened.\n";
     return false;
+}
+
+bool windows_endpoints_ready() {
+    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(initialized)) {
+        std::cerr << "Cannot inspect Windows audio endpoint mute state: COM "
+                  << std::hex << initialized << std::dec << '\n';
+        return false;
+    }
+    bool ready = true;
+    {
+        Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
+        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(enumerator.GetAddressOf())))) {
+            std::cerr << "Cannot inspect Windows audio endpoints. No stream opened.\n";
+            ready = false;
+        }
+        if (ready) for (const EDataFlow flow : {eCapture, eRender}) {
+            Microsoft::WRL::ComPtr<IMMDeviceCollection> collection;
+            if (FAILED(enumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE,
+                                                       collection.GetAddressOf()))) {
+                ready = false;
+                break;
+            }
+            UINT count = 0;
+            if (FAILED(collection->GetCount(&count))) {
+                ready = false;
+                break;
+            }
+            unsigned matches = 0;
+            BOOL muted = TRUE;
+            float level = 0;
+            for (UINT index = 0; index < count; ++index) {
+                Microsoft::WRL::ComPtr<IMMDevice> device;
+                Microsoft::WRL::ComPtr<IPropertyStore> properties;
+                if (FAILED(collection->Item(index, device.GetAddressOf())) ||
+                    FAILED(device->OpenPropertyStore(STGM_READ, properties.GetAddressOf()))) {
+                    ready = false;
+                    break;
+                }
+                PROPVARIANT name;
+                PropVariantInit(&name);
+                const HRESULT name_result = properties->GetValue(PKEY_Device_FriendlyName, &name);
+                const bool ampero = SUCCEEDED(name_result) && name.vt == VT_LPWSTR &&
+                    name.pwszVal && std::wstring_view(name.pwszVal).find(L"Ampero One") !=
+                                        std::wstring_view::npos;
+                PropVariantClear(&name);
+                if (!ampero) continue;
+                ++matches;
+                Microsoft::WRL::ComPtr<IAudioEndpointVolume> volume;
+                if (FAILED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                            reinterpret_cast<void**>(volume.GetAddressOf()))) ||
+                    FAILED(volume->GetMute(&muted)) ||
+                    FAILED(volume->GetMasterVolumeLevelScalar(&level))) {
+                    ready = false;
+                    break;
+                }
+            }
+            const char* kind = flow == eCapture ? "capture" : "playback";
+            if (!ready || matches != 1) {
+                std::cerr << "Cannot uniquely inspect Windows Ampero One " << kind
+                          << " endpoint; found " << matches << ". No stream opened.\n";
+                ready = false;
+                break;
+            }
+            std::cout << "Windows Ampero One " << kind << ": muted="
+                      << (muted ? "true" : "false") << ", level=" << std::fixed
+                      << std::setprecision(3) << level << '\n' << std::flush;
+            if (muted || level <= 0) {
+                std::cerr << "Windows Ampero One " << kind
+                          << " endpoint is muted or at zero level. No stream opened.\n";
+                ready = false;
+                break;
+            }
+        }
+    }
+    CoUninitialize();
+    return ready;
 }
 
 void le16(std::array<unsigned char, 44>& header, std::size_t offset, std::uint16_t value) {
@@ -167,6 +250,7 @@ int run(const std::wstring& di_path, const std::wstring& out_path, bool check_on
     UINT input_id = 0;
     UINT output_id = 0;
     if (!unique_ampero_endpoints(input_id, output_id)) return 1;
+    if (!windows_endpoints_ready()) return 1;
     std::cout << "DI: " << std::fixed << std::setprecision(3)
               << static_cast<double>(clip.samples.size()) / sample_rate << " s, peak " << peak
               << ", RMS " << rms << "; playback scale " << scale
@@ -285,7 +369,8 @@ int run(const std::wstring& di_path, const std::wstring& out_path, bool check_on
 int wmain(int argc, wchar_t* argv[]) {
     if (argc == 2 && std::wstring_view(argv[1]) == L"--help") {
         std::cout << "Usage: reamp_probe --di <mono-48k-PCM16.wav> --out <new.wav> --check|--arm\n"
-                     "--check validates DI and unique Ampero audio endpoints without opening streams.\n"
+                     "--check validates DI, unique Ampero audio endpoints, and Windows mute/level "
+                     "without opening streams.\n"
                      "--arm waits for local Enter, plays the DI to Ampero USB output at at most "
                      "-18 dBFS peak, and records stereo USB input with lead/tail.\n"
                      "No MIDI, preset save, or global setting change. Existing WAVs are never overwritten.\n";
