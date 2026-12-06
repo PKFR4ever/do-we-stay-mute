@@ -64,11 +64,12 @@ void fft(std::vector<std::complex<double>>& values) {
 
 double spectral_loss(const std::vector<float>& target, std::size_t target_start,
                      const std::vector<float>& candidate, std::size_t candidate_start,
-                     std::size_t frames, std::size_t window_size) {
+                     std::size_t frames, std::size_t window_size, double reference_rms) {
     const auto hop = window_size / 2;
     std::vector<std::complex<double>> a(window_size), b(window_size);
     double total = 0.0;
-    std::uint64_t count = 0;
+    double weight_sum = 0.0;
+    const double floor = std::max(1e-9, reference_rms * 0.001);
     for (std::size_t frame = 0; frame + window_size <= frames; frame += hop) {
         for (std::size_t i = 0; i < window_size; ++i) {
             const double window = 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * i / (window_size - 1));
@@ -78,13 +79,17 @@ double spectral_loss(const std::vector<float>& target, std::size_t target_start,
         fft(a);
         fft(b);
         for (std::size_t bin = 0; bin <= window_size / 2; ++bin) {
-            const double left = std::log1p(100.0 * std::abs(a[bin]) / window_size);
-            const double right = std::log1p(100.0 * std::abs(b[bin]) / window_size);
-            total += std::abs(left - right);
-            ++count;
+            const double left = std::abs(a[bin]) / window_size;
+            const double right = std::abs(b[bin]) / window_size;
+            // Energy weighting keeps near-silent bins from hiding differences in
+            // the actual signal, especially for quiet or sparse guitar tones.
+            const double weight = std::max(left, right) * std::max(left, right);
+            total += weight * std::abs(std::log(std::max(left, floor)) -
+                                       std::log(std::max(right, floor)));
+            weight_sum += weight;
         }
     }
-    return count ? total / count : 0.0;
+    return weight_sum > 0.0 ? total / weight_sum : 0.0;
 }
 
 double segment_rms(const std::vector<float>& samples, std::size_t start, std::size_t frames) {
@@ -161,8 +166,10 @@ ScoreResult score_aligned(const audio::MonoClip& target, const audio::MonoClip& 
                              std::log(std::max(floor, std::sqrt(y / block))));
         ++envelope_count;
     }
-    const auto short_loss = spectral_loss(target.samples, a_start, candidate.samples, b_start, frames, 512);
-    const auto long_loss = spectral_loss(target.samples, a_start, candidate.samples, b_start, frames, 2048);
+    const auto short_loss = spectral_loss(target.samples, a_start, candidate.samples, b_start,
+                                          frames, 512, target_stats.rms);
+    const auto long_loss = spectral_loss(target.samples, a_start, candidate.samples, b_start,
+                                         frames, 2048, target_stats.rms);
     const auto aligned_target_rms = segment_rms(target.samples, a_start, frames);
     const auto aligned_candidate_rms = segment_rms(candidate.samples, b_start, frames);
     return AlignedScore{lag_frames, frames, (short_loss + long_loss) / 2.0,

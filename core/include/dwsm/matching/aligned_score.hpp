@@ -11,7 +11,7 @@ struct AlignedScore {
     // Positive lag means candidate audio arrives later than target audio.
     std::int64_t candidate_lag_frames{};
     std::uint64_t overlap_frames{};
-    double spectral_loss{};       // mean absolute log-magnitude difference; lower is closer
+    double spectral_loss{};       // energy-weighted log-magnitude difference; lower is closer
     double envelope_loss{};       // mean absolute log-RMS difference; lower is closer
     double level_difference_db{}; // candidate RMS minus target RMS; measured before level matching
 };

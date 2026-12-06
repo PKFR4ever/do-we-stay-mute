@@ -56,6 +56,21 @@ int main() {
         std::cerr << "Removing high frequency partial did not change spectral loss\n";
         return 1;
     }
+    // A sparse signal at roughly the level of a real USB reamp capture must
+    // retain useful spectral contrast after scoring.
+    auto quiet_target = target;
+    auto quiet_darker = darker;
+    for (auto& sample : quiet_target.samples) sample *= 0.03f;
+    for (auto& sample : quiet_darker.samples) sample *= 0.03f;
+    const auto quiet_same = dwsm::matching::score_aligned(quiet_target, quiet_target);
+    const auto quiet_changed = dwsm::matching::score_aligned(quiet_target, quiet_darker);
+    if (!std::holds_alternative<dwsm::matching::AlignedScore>(quiet_same) ||
+        !std::holds_alternative<dwsm::matching::AlignedScore>(quiet_changed) ||
+        std::get<dwsm::matching::AlignedScore>(quiet_changed).spectral_loss <=
+            std::get<dwsm::matching::AlignedScore>(quiet_same).spectral_loss + 0.05) {
+        std::cerr << "Quiet spectral change was hidden by near-silent bins\n";
+        return 1;
+    }
     auto clipped = delayed;
     clipped.samples[6000] = 1.0f;
     if (!std::holds_alternative<dwsm::matching::ScoreError>(
