@@ -51,11 +51,17 @@ def main() -> int:
         capture_duration = len(channels[0]) / rate
         if capture_duration < duration + 2.0:
             raise ValueError("capture is too short for one-second lead and playback")
+        tail_start = 1.0 + duration
         windows = {
             "before": (0.1, 0.8),
             "playback": (1.2, 1.0 + duration - 0.2),
-            "tail": (1.0 + duration + 0.1, min(capture_duration, 1.0 + duration + 1.7)),
+            "tail": (tail_start + 0.1, capture_duration - 0.2),
         }
+        for second in range(min(10, math.ceil(capture_duration - tail_start - 0.3))):
+            start = tail_start + 0.1 + second
+            end = min(start + 1.0, capture_duration - 0.2)
+            if end > start:
+                windows[f"tail second {second + 1}"] = (start, end)
         print(f"Source duration {duration:.3f} s; capture duration {capture_duration:.3f} s")
         for name, (start, end) in windows.items():
             print(f"{name} ({start:.2f}-{end:.2f} s):")
