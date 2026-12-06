@@ -39,7 +39,7 @@ def dbfs(linear: float) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--di", type=Path, required=True, help="source mono DI WAV")
+    parser.add_argument("--di", type=Path, required=True, help="source mono WAV (DI or test tone)")
     parser.add_argument("--capture", type=Path, required=True, help="stereo WAV from reamp_probe")
     args = parser.parse_args()
     try:
@@ -56,13 +56,18 @@ def main() -> int:
             "playback": (1.2, 1.0 + duration - 0.2),
             "tail": (1.0 + duration + 0.1, min(capture_duration, 1.0 + duration + 1.7)),
         }
-        print(f"DI duration {duration:.3f} s; capture duration {capture_duration:.3f} s")
+        print(f"Source duration {duration:.3f} s; capture duration {capture_duration:.3f} s")
         for name, (start, end) in windows.items():
             print(f"{name} ({start:.2f}-{end:.2f} s):")
             for index, channel in enumerate(channels, 1):
                 peak, rms, clipped = levels(channel, int(start * rate), int(end * rate))
                 print(f"  channel {index}: peak {dbfs(peak)} dBFS, "
                       f"RMS {dbfs(rms)} dBFS, clipped samples {clipped}")
+        maximum_sample = max(abs(sample) for channel in channels for sample in channel)
+        print(f"Maximum absolute input sample across the capture: {maximum_sample} / 32768")
+        if maximum_sample <= 1 and max(abs(sample) for sample in di) > 1:
+            print("No measurable playback return at the USB input: every captured sample "
+                  "is within one PCM16 step of zero.")
         print("A playback-level rise is route evidence only; it does not prove effects-chain "
               "processing or a device acknowledgment.")
     except (OSError, EOFError, ValueError, wave.Error) as error:

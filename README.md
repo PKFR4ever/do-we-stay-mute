@@ -98,6 +98,8 @@ For a time-sensitive playing test, run the command **yourself in a local termina
 
 `python tools/audio_route_report.py --di build/ampero-di-local-01.wav --capture build/ampero-usb-route-local-01.wav` reports peak, RMS, and clipping separately before, during, and after DI playback on both recorded channels. A level rise during playback is evidence of a USB audio route; it does not by itself show that the signal passed through Ampero effects.
 
+On the user's V1.2 pedal with both USB recording channels set to Effect, two locally armed DI probes and a 440 Hz test-tone probe returned only -1/0/+1 PCM16 samples on both USB input channels, with no playback-period level rise. The user could hear guitar through the pedal's headphones but could not hear the test tone. USB playback routing to the headphones or effects chain is therefore not established in this configuration. See [protocol evidence](docs/AMPERO_PROTOCOL.md#usb-output-to-input-route-probe-2026-12-06).
+
 `build/Debug/wav_probe.exe path/to/clean-di.wav` checks a RIFF/WAVE file's encoding, channels, sample rate, frame count, and duration without loading its audio into memory. The current inspector accepts integer PCM (8/16/24/32-bit) and 32-bit IEEE float; other encodings need separate support.
 
 `build/Debug/wav_levels.exe path/to/recording.wav [--baseline path/to/quiet.wav]` streams a 16-bit PCM WAV and reports peak/RMS in dBFS, DC offset, full-scale samples, and stereo correlation. A quiet baseline also shows its RMS and the recording-to-baseline level difference. Record the baseline with the **same input routing and gain** as the recording; this difference is not a calibrated signal-to-noise ratio. The tool does not play audio or access the pedal.
