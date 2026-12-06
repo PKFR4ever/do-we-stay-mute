@@ -33,7 +33,7 @@ constexpr WORD channels = 2;
 constexpr WORD bits = 16;
 constexpr double max_peak = 0.125; // -18 dBFS; attenuate only.
 constexpr int lead_seconds = 1;
-constexpr int tail_seconds = 2;
+constexpr int default_tail_seconds = 2;
 
 WAVEFORMATEX format() {
     WAVEFORMATEX value{};
@@ -225,7 +225,8 @@ bool prepare_playback(const dwsm::audio::MonoClip& clip, std::vector<char>& play
     return true;
 }
 
-int run(const std::wstring& di_path, const std::wstring& out_path, bool check_only) {
+int run(const std::wstring& di_path, const std::wstring& out_path, bool check_only,
+        int tail_seconds) {
     if (GetFileAttributesW(out_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
         std::cerr << "Output path exists; choose a new WAV filename.\n";
         return 1;
@@ -254,7 +255,7 @@ int run(const std::wstring& di_path, const std::wstring& out_path, bool check_on
     std::cout << "DI: " << std::fixed << std::setprecision(3)
               << static_cast<double>(clip.samples.size()) / sample_rate << " s, peak " << peak
               << ", RMS " << rms << "; playback scale " << scale
-              << ", peak cap -18 dBFS.\n";
+              << ", peak cap -18 dBFS, tail " << tail_seconds << " s.\n";
     if (check_only) {
         std::cout << "CHECK ONLY: no audio stream opened, no playback or recording.\n";
         return 0;
@@ -368,20 +369,40 @@ int run(const std::wstring& di_path, const std::wstring& out_path, bool check_on
 
 int wmain(int argc, wchar_t* argv[]) {
     if (argc == 2 && std::wstring_view(argv[1]) == L"--help") {
-        std::cout << "Usage: reamp_probe --di <mono-48k-PCM16.wav> --out <new.wav> --check|--arm\n"
+        std::cout << "Usage: reamp_probe --di <mono-48k-PCM16.wav> --out <new.wav> "
+                     "--check|--arm [--tail-seconds 2..10]\n"
                      "--check validates DI, unique Ampero audio endpoints, and Windows mute/level "
                      "without opening streams.\n"
                      "--arm waits for local Enter, plays the DI to Ampero USB output at at most "
-                     "-18 dBFS peak, and records stereo USB input with lead/tail.\n"
+                     "-18 dBFS peak, and records stereo USB input with a configurable tail "
+                     "(default 2 seconds).\n"
                      "No MIDI, preset save, or global setting change. Existing WAVs are never overwritten.\n";
         return 0;
     }
-    if (argc != 6 || std::wstring_view(argv[1]) != L"--di" ||
+    if ((argc != 6 && argc != 8) || std::wstring_view(argv[1]) != L"--di" ||
         std::wstring_view(argv[3]) != L"--out" || std::wstring_view(argv[2]).empty() ||
         std::wstring_view(argv[4]).empty() ||
-        (std::wstring_view(argv[5]) != L"--check" && std::wstring_view(argv[5]) != L"--arm")) {
-        std::cerr << "Usage: reamp_probe --di <mono-48k-PCM16.wav> --out <new.wav> --check|--arm\n";
+        (std::wstring_view(argv[5]) != L"--check" && std::wstring_view(argv[5]) != L"--arm") ||
+        (argc == 8 && std::wstring_view(argv[6]) != L"--tail-seconds")) {
+        std::cerr << "Usage: reamp_probe --di <mono-48k-PCM16.wav> --out <new.wav> "
+                     "--check|--arm [--tail-seconds 2..10]\n";
         return 2;
     }
-    return run(argv[2], argv[4], std::wstring_view(argv[5]) == L"--check");
+    int tail_seconds = default_tail_seconds;
+    if (argc == 8) {
+        const std::wstring_view value(argv[7]);
+        bool matched = false;
+        for (int candidate = 2; candidate <= 10; ++candidate) {
+            if (value == std::to_wstring(candidate)) {
+                tail_seconds = candidate;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            std::cerr << "--tail-seconds must be an integer from 2 through 10.\n";
+            return 2;
+        }
+    }
+    return run(argv[2], argv[4], std::wstring_view(argv[5]) == L"--check", tail_seconds);
 }
