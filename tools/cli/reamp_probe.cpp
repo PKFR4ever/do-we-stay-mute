@@ -111,9 +111,9 @@ bool save_capture(const std::wstring& path, const std::vector<char>& audio, DWOR
 
 bool prepare_playback(const dwsm::audio::MonoClip& clip, std::vector<char>& playback,
                       double& peak, double& rms, double& scale) {
-    if (clip.sample_rate != sample_rate || clip.samples.empty() ||
+    if (clip.sample_rate != sample_rate || clip.samples.size() < sample_rate ||
         clip.samples.size() > static_cast<std::size_t>(sample_rate) * 10) {
-        std::cerr << "DI must be mono PCM16 at 48 kHz and no longer than 10 seconds.\n";
+        std::cerr << "DI must be mono PCM16 at 48 kHz and between 1 and 10 seconds.\n";
         return false;
     }
     double squares = 0;
