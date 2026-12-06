@@ -1,8 +1,10 @@
 # Implementation status (2026-12-06)
 
-This is a tested-status companion to [ROADMAP.md](../ROADMAP.md). A local/offline feature does not imply control over Ampero One V1.2. The roadmap's acceptance gates remain open until the real-device checks pass.
+This is a tested-status companion to [ROADMAP.md](../ROADMAP.md). A local/offline feature does not imply verified control over an Ampero One firmware version. The roadmap's acceptance gates remain open until the real-device checks pass.
 
 The [offline scope audit](OFFLINE_SCOPE.md) groups the remaining gates by the evidence needed to finish them.
+
+The user reports that Ampero One V2.0 and Editor V1.4.0 now connect. The first V2.0 route probe was inconclusive because the Windows recording endpoint was muted; a second run was canceled before playback. See [protocol evidence](AMPERO_PROTOCOL.md#v20-reamp-probe-and-windows-capture-mute-2026-12-06). The V1.2 observations in the table below remain historical evidence, not a claim about the updated device.
 
 | Area | Working now | Still required |
 |---|---|---|

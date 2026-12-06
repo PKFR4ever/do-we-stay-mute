@@ -1,6 +1,6 @@
 # Ampero One USB reamp route plan
 
-## Current device and measured route
+## Pre-update device and measured route
 
 The connected pedal reports firmware **V1.2** and is paired with Ampero Editor **V1.3.0**. The user found no `REAMP` switch under `GLOBAL → USB Audio`. With both USB recording channels set to `Effect`, a locally armed 440 Hz tone sent to the uniquely named Ampero One USB playback endpoint was audible through headphones plugged into the pedal once Windows playback was unmuted. The simultaneous USB recording contained only samples -1, 0, or +1 in PCM16 units in both channels before, during, and after playback. See [the measurements](AMPERO_PROTOCOL.md#usb-output-to-input-route-probe-2026-12-06).
 
@@ -14,7 +14,7 @@ The exact **Ampero One** V2.0 firmware ZIP and **Ampero Editor V1.4.0 for Window
 
 The ZIP's release note says to use V2.0 with Editor V1.4.0 only, and to recalibrate the built-in expression pedal afterward at `CTRL/EXP > EXP 1 Settings > Calibrate`. The [official V2.0 manual](https://res.hotoneaudio.com/prod/support/Ampero%20One%20Online%C2%A0Manual%20CN%20for%20Firmware%20V2.0.1691550865357.pdf) confirms that the editor provides firmware update and that `REAMP` routes USB outputs 1/2 into the effects chain. The existing V1.3.0 editor bundles an Ampero One upgrade diagram: power the pedal off, hold footswitch `2`, `CTRL`, and the `MENU/VALUE` knob while reconnecting power, then connect USB; open the editor, click **Update**, select the V2.0 BIN, wait for completion, and restart the pedal. Keep power and USB connected throughout the flash.
 
-The V1.4.0 Windows installer is signed by Changsha Hotone Audio Co., Ltd. Windows reports its Authenticode status as `UnknownError` because the signing certificate expired in 2023 and no timestamp certificate was found. Its provenance rests on the exact official download link and intact ZIP, not a currently valid code-signing status. The firmware has **not yet been flashed** at the time of this note.
+The V1.4.0 Windows installer is signed by Changsha Hotone Audio Co., Ltd. Windows reports its Authenticode status as `UnknownError` because the signing certificate expired in 2023 and no timestamp certificate was found. Its provenance rests on the exact official download link and intact ZIP, not a currently valid code-signing status. The user reports that V2.0 was installed and Editor V1.4.0 connects after a restart; the firmware version has not been independently read back by the project.
 
 ## Route validation after the update
 

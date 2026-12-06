@@ -1,5 +1,8 @@
-# Read only: inspect Windows' Ampero One playback endpoint mute and master level.
+# Inspect Windows' Ampero One endpoint. Mute changes require an explicit capture-only switch.
+param([switch]$Capture, [switch]$UnmuteCapture, [switch]$MuteCapture)
 $ErrorActionPreference = 'Stop'
+if ($UnmuteCapture -and $MuteCapture) { throw 'Choose only one capture mute action.' }
+if (($UnmuteCapture -or $MuteCapture) -and -not $Capture) { throw 'Mute actions require -Capture.' }
 $definition = @'
 using System;
 using System.Runtime.InteropServices;
@@ -69,10 +72,10 @@ public static class EndpointMuteProbe {
     [DllImport("ole32.dll")]
     public static extern int PropVariantClear(ref PropertyValue value);
 
-    public static string Probe() {
+    public static string Probe(bool capture, int setMute) {
         IDeviceEnumerator enumerator = (IDeviceEnumerator)new EnumeratorClass();
         IDeviceCollection devices;
-        enumerator.EnumAudioEndpoints(0, 1, out devices);
+        enumerator.EnumAudioEndpoints(capture ? 1 : 0, 1, out devices);
         uint count;
         devices.GetCount(out count);
         PropertyKey nameKey = new PropertyKey {
@@ -93,17 +96,22 @@ public static class EndpointMuteProbe {
             object volumeObject;
             device.Activate(ref iid, 23, IntPtr.Zero, out volumeObject);
             IEndpointVolume volume = (IEndpointVolume)volumeObject;
+            if (setMute >= 0) {
+                Guid context = Guid.Empty;
+                volume.SetMute(setMute == 1, ref context);
+            }
             bool mute;
             float level;
             volume.GetMute(out mute);
             volume.GetMasterVolumeLevelScalar(out level);
             return name + ": muted=" + mute + ", volume=" + level.ToString("F3");
         }
-        throw new InvalidOperationException("Ampero One render endpoint not found");
+        throw new InvalidOperationException("Ampero One " + (capture ? "capture" : "render") + " endpoint not found");
     }
 }
 '@
 if (-not ('EndpointMuteProbe' -as [type])) {
     Add-Type -TypeDefinition $definition
 }
-[EndpointMuteProbe]::Probe()
+$setMute = if ($MuteCapture) { 1 } elseif ($UnmuteCapture) { 0 } else { -1 }
+[EndpointMuteProbe]::Probe($Capture.IsPresent, $setMute)
