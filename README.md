@@ -102,6 +102,8 @@ On Windows, `.\tools\check_ampero_playback.ps1` reads the Ampero One playback en
 
 On the user's V1.2 pedal with both USB recording channels set to Effect, two locally armed DI probes and a 440 Hz test-tone probe returned only -1/0/+1 PCM16 samples on both USB input channels, with no playback-period level rise. Windows playback was muted during these runs. After unmuting the Ampero One playback endpoint, the user heard an eight-second 440 Hz test tone through the pedal's headphones. The simultaneous USB input capture still contained only -1/0/+1 samples. This verifies USB playback to the headphones, but not a USB route into the effect chain. See [protocol evidence](docs/AMPERO_PROTOCOL.md#usb-output-to-input-route-probe-2026-12-06).
 
+The [reamp route plan](docs/REAMP_ROUTE_PLAN.md) records the V1.2 limitation, Hotone's V2.0/Editor V1.4.0 pairing, the user's decision to skip a preset backup, and the exact post-update route check. No firmware change has been made yet.
+
 `build/Debug/wav_probe.exe path/to/clean-di.wav` checks a RIFF/WAVE file's encoding, channels, sample rate, frame count, and duration without loading its audio into memory. The current inspector accepts integer PCM (8/16/24/32-bit) and 32-bit IEEE float; other encodings need separate support.
 
 `build/Debug/wav_levels.exe path/to/recording.wav [--baseline path/to/quiet.wav]` streams a 16-bit PCM WAV and reports peak/RMS in dBFS, DC offset, full-scale samples, and stereo correlation. A quiet baseline also shows its RMS and the recording-to-baseline level difference. Record the baseline with the **same input routing and gain** as the recording; this difference is not a calibrated signal-to-noise ratio. The tool does not play audio or access the pedal.
